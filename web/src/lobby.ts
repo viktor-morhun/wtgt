@@ -1,3 +1,6 @@
+import { useEffect } from 'react';
+import type { RoomProgress } from '@wtgt/shared';
+import { applyRoomProgress } from './history';
 import { navigate, roomPath } from './route';
 import { getSettings } from './settings';
 
@@ -46,4 +49,29 @@ export function takeCreated(code: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Столько комнат спрашиваем за раз — как и сервер. */
+const PROGRESS_MAX = 20;
+
+/**
+ * Где остановились в комнатах по данным сервера: смотрели дальше с другого устройства —
+ * плитки и история в этом браузере обновляются (applyRoomProgress берёт только более свежее).
+ */
+export function useRoomProgress(codes: string[]): void {
+  const query = codes
+    .slice(0, PROGRESS_MAX)
+    .map((c) => `code=${encodeURIComponent(c)}`)
+    .join('&');
+  useEffect(() => {
+    if (!query) return;
+    const ctl = new AbortController();
+    fetch(`/api/rooms/progress?${query}`, { signal: ctl.signal })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((all: Record<string, RoomProgress>) => {
+        for (const [code, p] of Object.entries(all)) applyRoomProgress(code, p);
+      })
+      .catch(() => {});
+    return () => ctl.abort();
+  }, [query]);
 }

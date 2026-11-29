@@ -126,6 +126,21 @@ export function newRoomCode(random: (n: number) => number = (n) => Math.floor(Ma
 
 export type Member = { id: string; name: string };
 
+/** Последнее известное состояние комнаты — для плиток на главной (GET /api/rooms/progress). */
+export type RoomProgress = {
+  alias: string;
+  title: string;
+  poster: string | null;
+  episodeId: string;
+  ordinal: number;
+  duration: number;
+  position: number;
+  rate: Rate;
+  dub: string | null;
+  /** на какой момент (часы сервера) это актуально */
+  at: number;
+};
+
 /** POST /api/transfer: комнаты, история и ник — как их хранит браузер (разбирает получатель). */
 export const transferSchema = z.object({
   rooms: z.array(z.record(z.string(), z.unknown())).max(50),
@@ -167,6 +182,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     rate: rateSchema,
     /** озвучка (YummyAnime); нет в серии — берётся первая */
     dub: z.string().max(200).nullish(),
+    /** на какой момент (часы сервера) это состояние актуально: из нескольких берём самое свежее */
+    at: z.number().nonnegative().optional(),
   }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

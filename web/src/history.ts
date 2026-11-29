@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { isRoomCode, RATES, type Rate } from '@wtgt/shared';
+import { isRoomCode, RATES, type Rate, type RoomProgress } from '@wtgt/shared';
 
 /**
  * Комнаты, в которых зритель был: тайтл, серия и время — в браузере, без аккаунта.
@@ -22,6 +22,8 @@ export type RoomEntry = {
   dub: string | null;
   /** Date.now() последнего сохранения */
   at: number;
+  /** на какой момент по часам сервера записан прогресс: у кого свежее — с того и продолжаем */
+  serverAt: number | null;
 };
 
 /**
@@ -42,6 +44,8 @@ export type TitleEntry = {
   seen: Record<string, number>;
   /** сколько серий было у тайтла, когда смотрели; больше стало — «+1 серия» на главной */
   count: number | null;
+  /** на какой момент по часам сервера записан прогресс */
+  serverAt: number | null;
 };
 
 /** Список в localStorage, общий для вкладок: свежие записи первыми, не больше max. */
@@ -119,6 +123,7 @@ const rooms = store<RoomEntry>('wtgt.rooms', 20, (x) => {
     rate,
     dub: str(r.dub),
     at,
+    serverAt: num(r.serverAt),
   };
 });
 
@@ -149,6 +154,7 @@ const titles = store<TitleEntry>('wtgt.history', 60, (x) => {
     at,
     seen,
     count: num(r.count),
+    serverAt: num(r.serverAt),
   };
 });
 
@@ -219,4 +225,34 @@ export function importHistory(data: { rooms?: unknown; history?: unknown }): num
   }
   titles.write(titleList.sort((a, b) => b.at - a.at));
   return changed;
+}
+
+/**
+ * В комнате смотрели дальше с другого устройства — сервер знает прогресс свежее нашего: обновляем
+ * плитку комнаты (её место в списке не трогаем) и тайтл в истории, если там записано раньше.
+ */
+export function applyRoomProgress(code: string, p: RoomProgress): void {
+  const room = rooms.get().find((e) => e.code === code);
+  if (!room || (room.serverAt ?? 0) >= p.at) return;
+  const fields = {
+    alias: p.alias,
+    title: p.title,
+    poster: p.poster,
+    episodeId: p.episodeId,
+    ordinal: p.ordinal,
+    position: p.position,
+    duration: p.duration,
+    dub: p.dub,
+    serverAt: p.at,
+  };
+  rooms.write(rooms.get().map((e) => (e.code === code ? { ...e, ...fields, rate: p.rate } : e)));
+  const title = titles.get().find((t) => t.alias === p.alias);
+  if (title && (title.serverAt ?? 0) < p.at) {
+    const part = p.duration > 0 ? Math.min(1, p.position / p.duration) : 0;
+    const seen = {
+      ...title.seen,
+      [p.episodeId]: Math.round(Math.max(title.seen[p.episodeId] ?? 0, part) * 100) / 100,
+    };
+    titles.write(titles.get().map((t) => (t.alias === p.alias ? { ...t, ...fields, seen } : t)));
+  }
 }

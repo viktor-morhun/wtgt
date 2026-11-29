@@ -9,6 +9,7 @@ import {
   transferSchema,
   parseAlias,
   parseClientMessage,
+  type RoomProgress,
   type ServerMessage,
 } from '@wtgt/shared';
 import { CatalogError, type Catalog } from './anilibria';
@@ -132,6 +133,39 @@ export async function buildApp({
       }),
     );
     return counts;
+  });
+
+  // где остановились в комнатах (с любого устройства) — плитки комнат на главной
+  app.get<{ Querystring: { code?: string | string[] } }>('/api/rooms/progress', async (req) => {
+    const codes = [req.query.code ?? []].flat().filter(isRoomCode).slice(0, COUNTS_MAX);
+    const out: Record<string, RoomProgress> = {};
+    await Promise.all(
+      codes.map(async (code) => {
+        const p = rooms.progress(code);
+        if (!p) return;
+        const { alias, episodeId, position, rate, dub } = p.session;
+        try {
+          const release = await catalog.get(alias);
+          const ep = release.episodes.find((e) => e.id === episodeId);
+          if (!ep) return;
+          out[code] = {
+            alias,
+            title: release.title,
+            poster: release.poster,
+            episodeId,
+            ordinal: ep.ordinal,
+            duration: ep.duration,
+            position,
+            rate,
+            dub,
+            at: p.at,
+          };
+        } catch {
+          // источник не ответил — плитка останется с тем, что помнит браузер
+        }
+      }),
+    );
+    return out;
   });
 
   // перенос комнат и истории на другое устройство: код из 6 символов на 10 минут

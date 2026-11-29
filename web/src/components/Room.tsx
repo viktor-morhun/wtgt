@@ -107,6 +107,7 @@ export function Room({ code }: { code: string }) {
         duration: episode.duration,
         dub: session.dub,
         at: Date.now(),
+        serverAt: serverNow(),
       };
       saveRoom({ ...entry, code, rate: session.rate });
       saveTitle({ ...entry, count: release.episodes.filter(isPlayable).length });

@@ -14,6 +14,7 @@ import {
   type Session,
 } from '@wtgt/shared';
 import { CatalogError, type Catalog } from './anilibria';
+import type { SavedRoom } from './store';
 
 export type Client = { send(msg: ServerMessage): void };
 type Peer = {
@@ -47,6 +48,10 @@ export class Hub {
   private nextChatId = 1;
   /** в комнате ещё никто ничего не менял — можно восстановить серию и время, сохранённые у зрителя */
   private pristine = true;
+  /** на какой момент (часы сервера) известно состояние без изменений от зрителей: сохранённое или restore */
+  private knownAt = -1;
+  /** когда в последний раз менялась сессия или в комнате кто-то был */
+  private seenAt: number;
   /** ждём загрузки у кого-то: пауза с этой version, по таймеру — играем дальше */
   private hold: { version: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private holdAgainAt = 0;
@@ -67,6 +72,31 @@ export class Hub {
       dub: null,
       version: 0,
     };
+    this.seenAt = now();
+  }
+
+  /**
+   * Комнату удалили (пустая, перезапуск сервера), а её последнее состояние сохранено — начинаем с него
+   * на паузе. Зритель может прислать restore новее (смотрел с другого устройства, пока сервер не знал).
+   */
+  seed(saved: SavedRoom['session'], at: number): void {
+    this.session = { ...this.session, ...saved, paused: true, anchor: this.now() };
+    this.knownAt = at;
+    this.seenAt = at;
+  }
+
+  /**
+   * Последнее состояние для сохранения: позиция на сейчас, на паузе; null — тайтла ещё нет.
+   * at — на какой момент оно актуально: пока зрители ничего не нажимали, это время восстановленного
+   * (зашёл и вышел со старым прогрессом — свежее он от этого не становится), иначе — сейчас
+   * или когда ушёл последний.
+   */
+  snapshot(): Omit<SavedRoom, 'code'> | null {
+    const { alias, episodeId, rate, dub } = this.session;
+    if (!episodeId || !alias) return null;
+    const now = this.now();
+    const at = this.pristine ? Math.max(0, this.knownAt) : this.clients.size ? now : this.seenAt;
+    return { session: { alias, episodeId, position: freeze(this.session, now).position, rate, dub }, at };
   }
 
   /** подключённые, включая ещё не представившихся */
@@ -114,6 +144,7 @@ export class Hub {
   }
 
   join(client: Client): void {
+    this.seenAt = this.now();
     this.clients.set(client, { id: String(this.nextId++), name: null, sent: [], waiting: false });
     client.send({ type: 'state', session: this.session, cause: 'join', by: null });
     this.sendMembers(client);
@@ -123,6 +154,7 @@ export class Hub {
 
   leave(client: Client): void {
     if (!this.clients.delete(client)) return;
+    this.seenAt = this.now();
     this.endHoldIfReady();
     // никого не осталось — ставим на паузу, чтобы при возвращении не убежать на полсерии вперёд
     if (this.clients.size === 0 && !this.session.paused) {
@@ -242,10 +274,14 @@ export class Hub {
 
   /**
    * Комнату пересоздали (перезапуск сервера, пустая удалилась), а у зрителя сохранены серия и время —
-   * продолжаем с них на паузе. Если в комнате уже что-то меняли, сохранённое не нужно.
+   * продолжаем с них на паузе. Если в комнате уже что-то меняли, сохранённое не нужно; из нескольких
+   * сохранённых (сервер, разные устройства) берём самое свежее по at — старое устройство не откатывает
+   * прогресс, набранный на другом.
    */
   private async restore(msg: Extract<ClientMessage, { type: 'restore' }>): Promise<void> {
-    if (!this.pristine) return;
+    const at = msg.at ?? 0;
+    const fresher = () => this.pristine && at > this.knownAt;
+    if (!fresher()) return;
     let release: Release;
     try {
       release = await this.catalog.get(msg.alias);
@@ -253,8 +289,9 @@ export class Hub {
       return;
     }
     const ep = release.episodes.find((e) => e.id === msg.episodeId);
-    if (!ep || !isPlayable(ep) || !this.pristine) return;
+    if (!ep || !isPlayable(ep) || !fresher()) return;
     const position = ep.duration > 0 ? Math.min(msg.position, ep.duration) : msg.position;
+    this.knownAt = at;
     this.commit(
       {
         ...this.session,
@@ -267,6 +304,8 @@ export class Hub {
       },
       'restore',
       null,
+      // restore — не действие зрителя: более свежий restore ещё может его заменить
+      false,
     );
   }
 

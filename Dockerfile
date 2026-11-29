@@ -26,10 +26,13 @@ RUN apt-get update \
 WORKDIR /app/server
 COPY --from=build --chown=node:node /out ./
 COPY --from=build --chown=node:node /app/web/dist /app/web
+# последние состояния комнат; чтобы пережили передеплой — смонтировать сюда постоянный том
+RUN mkdir -p /app/data && chown node:node /app/data
 
 ENV NODE_ENV=production \
     PORT=3000 \
-    WEB_DIST=/app/web
+    WEB_DIST=/app/web \
+    DATA_DIR=/app/data
 
 USER node
 EXPOSE 3000

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatTime, type Genre, type TitleCard } from '@wtgt/shared';
 import { removeRoom, removeTitle, useRooms, useTitles, type RoomEntry, type TitleEntry } from '../history';
 import { Icon } from '../icons';
-import { createRoom, openRoom, type Start } from '../lobby';
+import { createRoom, openRoom, useRoomProgress, type Start } from '../lobby';
 import { navigate, roomPath } from '../route';
 import { setSettings, useSettings } from '../settings';
 import { randomTitle, useEpisodeCounts, useGenre, useHome } from '../titles';
@@ -53,6 +53,8 @@ export function Home() {
   const feed = useHome();
   const rooms = useRooms();
   const history = useTitles();
+  // в комнатах могли смотреть дальше с другого устройства — подтягиваем прогресс с сервера
+  useRoomProgress(rooms.map((r) => r.code));
   // у тайтлов из истории вышли новые серии — метка «+1 серия», такие тайтлы первыми
   const counts = useEpisodeCounts(history.filter((t) => t.count !== null).map((t) => t.alias));
   const fresh = (t: TitleEntry) => Math.max(0, (counts[t.alias] ?? 0) - (t.count ?? Infinity));

@@ -8,6 +8,7 @@ import WebSocket from 'ws';
 import type { ClientMessage, ServerMessage, Session } from '@wtgt/shared';
 import { CatalogError, normalizeRelease, type Catalog } from '../src/anilibria';
 import { buildApp, WS_CLOSE_NO_ROOM } from '../src/app';
+import type { SavedRoom } from '../src/store';
 import { normalizeYummy } from '../src/yummy';
 
 const release = normalizeRelease(
@@ -632,5 +633,127 @@ describe('ждём отстающих', () => {
     a.close();
     b.close();
     anon.close();
+  });
+});
+
+describe('прогресс с другого устройства', () => {
+  const ep = (i: number) => release.episodes[i]!.id;
+  /** простое хранилище в памяти — как файл, только без диска */
+  const memoryStore = () => {
+    let rooms: SavedRoom[] = [];
+    return { load: () => rooms, save: (r: SavedRoom[]) => void (rooms = r) };
+  };
+
+  it('удалённая комната продолжается с того, где смотрели последними; старый restore её не откатывает', async () => {
+    const { url } = await start(okCatalog, { rooms: { emptyTtlMs: 50 } });
+    // устройство B: смотрело до 5-й серии, 10:00
+    const b = await connect(url('zzzzzz'));
+    await b.next(state('join'));
+    b.send({ type: 'hello', name: 'Вика' });
+    b.send({ type: 'episode', episodeId: ep(4) });
+    await b.next(state('episode'));
+    b.send({ type: 'seek', position: 600 });
+    await b.next(state('seek'));
+    b.close();
+    await sleep(150); // комната пустая — удалилась, состояние запомнено
+    // устройство A: открыло ту же комнату со старым прогрессом (3-я серия, 1:00) из своего браузера
+    const a = await connect(url('zzzzzz'));
+    expect(sessionOf(await a.next(state('join')))).toMatchObject({ episodeId: ep(4), position: 600 });
+    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: 1 });
+    await sleep(100);
+    expect(a.log.filter(state('restore'))).toHaveLength(0);
+    a.close();
+  });
+
+  it('restore новее сохранённого на сервере — применяется', async () => {
+    const { url } = await start(okCatalog, { rooms: { emptyTtlMs: 50 } });
+    const b = await connect(url('zzzzzz'));
+    await b.next(state('join'));
+    b.send({ type: 'release', input: 'tokyo-revengers' });
+    await b.next(state('release'));
+    b.close();
+    await sleep(150);
+    const a = await connect(url('zzzzzz'));
+    await a.next(state('join'));
+    a.send({
+      type: 'restore',
+      alias: 'tokyo-revengers',
+      episodeId: ep(6),
+      position: 30,
+      rate: 1,
+      at: Date.now(),
+    });
+    expect(sessionOf(await a.next(state('restore')))).toMatchObject({ episodeId: ep(6), position: 30 });
+    a.close();
+  });
+
+  it('без сохранённого: из нескольких restore побеждает самый свежий, а не первый', async () => {
+    const { url } = await start(okCatalog);
+    const a = await connect(url('zzzzzz'));
+    await a.next(state('join'));
+    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: 1000 });
+    await a.next(state('restore'));
+    const b = await connect(url('zzzzzz'));
+    b.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(4), position: 600, rate: 1, at: 2000 });
+    expect(sessionOf(await a.next(state('restore')))).toMatchObject({ episodeId: ep(4), position: 600 });
+    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: 1500 });
+    await sleep(100);
+    expect(b.log.filter(state('restore'))).toHaveLength(1);
+    a.close();
+    b.close();
+  });
+
+  it('зашёл со старым прогрессом и вышел — сохранённое не становится «свежее» более нового', async () => {
+    const { url, app } = await start(okCatalog, { rooms: { emptyTtlMs: 50 } });
+    const old = Date.now() - 3600_000;
+    const a = await connect(url('zzzzzz'));
+    await a.next(state('join'));
+    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: old });
+    await a.next(state('restore'));
+    a.close();
+    await sleep(150);
+    expect(app.rooms.progress('zzzzzz')).toMatchObject({ at: old, session: { position: 60 } });
+  });
+
+  it('состояния комнат переживают перезапуск сервера (store)', async () => {
+    const store = memoryStore();
+    const first = await start(okCatalog, { rooms: { store } });
+    const a = await connect(first.url('zzzzzz'));
+    await a.next(state('join'));
+    a.send({ type: 'episode', episodeId: ep(7) });
+    await a.next(state('episode'));
+    a.send({ type: 'seek', position: 123 });
+    await a.next(state('seek'));
+    a.close();
+    await first.app.close();
+    expect(store.load().map((r) => r.code)).toEqual(['zzzzzz']);
+    const second = await start(okCatalog, { rooms: { store } });
+    const b = await connect(second.url('zzzzzz'));
+    expect(sessionOf(await b.next(state('join')))).toMatchObject({
+      episodeId: ep(7),
+      position: 123,
+      paused: true,
+    });
+    b.close();
+  });
+
+  it('/api/rooms/progress: серия, время и тайтл — для плиток на главной', async () => {
+    const { url, http } = await start(okCatalog);
+    const a = await connect(url('zzzzzz'));
+    await a.next(state('join'));
+    a.send({ type: 'seek', position: 42 });
+    await a.next(state('seek'));
+    const res = (await (await fetch(`${http}/api/rooms/progress?code=zzzzzz&code=abcdef`)).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(res)).toEqual(['zzzzzz']);
+    expect(res.zzzzzz).toMatchObject({
+      alias: 'tokyo-revengers',
+      ordinal: 1,
+      position: 42,
+      title: 'Токийские мстители',
+    });
+    a.close();
   });
 });

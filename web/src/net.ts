@@ -122,6 +122,7 @@ function savedRoom(code: string): Extract<ClientMessage, { type: 'restore' }> | 
       position: e.position,
       rate: e.rate,
       dub: e.dub,
+      ...(e.serverAt ? { at: e.serverAt } : {}),
     }
   );
 }
@@ -135,7 +136,16 @@ function drop(sock: WebSocket): void {
   const s = state.session;
   if (s?.episodeId && s.alias) {
     const position = Math.min(24 * 3600, positionAt(s, serverNow()));
-    resume = { type: 'restore', alias: s.alias, episodeId: s.episodeId, position, rate: s.rate, dub: s.dub };
+    // at — сейчас: это последнее, что мы видели в комнате, свежее сохранённого в браузере
+    resume = {
+      type: 'restore',
+      alias: s.alias,
+      episodeId: s.episodeId,
+      position,
+      rate: s.rate,
+      dub: s.dub,
+      at: serverNow(),
+    };
   }
   set({ online: false });
   retryTimer = setTimeout(open, backoff);
