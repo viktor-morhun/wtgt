@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFinder, libriaCards, yummyCards } from '../src/search';
+import { createFinder, libriaCards, yummyCards } from '../src/catalog/search';
 
 const libria = [
   {

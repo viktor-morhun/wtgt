@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { formatTime, type Genre, type TitleCard } from '@wtgt/shared';
-import { removeRoom, removeTitle, useRooms, useTitles, type RoomEntry, type TitleEntry } from '../history';
+import { formatTime, type Genre, type MyRoom, type MyTitle, type TitleCard } from '@wtgt/shared';
 import { Icon } from '../icons';
-import { createRoom, openRoom, useRoomProgress, type Start } from '../lobby';
+import { createRoom, openRoom, type Start } from '../lobby';
+import { refreshHistory, refreshRooms, removeRoom, removeTitle, saveName, useMe } from '../me';
 import { navigate, roomPath } from '../route';
-import { setSettings, useSettings } from '../settings';
-import { randomTitle, useEpisodeCounts, useGenre, useHome } from '../titles';
+import { useSettings } from '../settings';
+import { randomTitle, useGenre, useHome } from '../titles';
 import { Avatar } from './Avatars';
 import { NameSheet } from './NameSheet';
 import { PickerField, PickerResults, useTitleSearch } from './TitlePicker';
-import { TransferSheet } from './TransferSheet';
+import { LinkSheet } from './LinkSheet';
 
 const TOAST_MS = 2_500;
 /** Баннер листается сам раз в столько. */
@@ -43,7 +43,7 @@ export function Home() {
   /** что сейчас открывается: «new» — пустая комната, «random», иначе алиас */
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'name' | 'transfer' | null>(null);
+  const [sheet, setSheet] = useState<'name' | 'link' | null>(null);
   /** что сделать, когда зритель введёт ник */
   const afterName = useRef<(() => void) | null>(null);
   const closeSheet = useCallback(() => {
@@ -51,14 +51,16 @@ export function Home() {
     setSheet(null);
   }, []);
   const feed = useHome();
-  const rooms = useRooms();
-  const history = useTitles();
-  // в комнатах могли смотреть дальше с другого устройства — подтягиваем прогресс с сервера
-  useRoomProgress(rooms.map((r) => r.code));
-  // у тайтлов из истории вышли новые серии — метка «+1 серия», такие тайтлы первыми
-  const counts = useEpisodeCounts(history.filter((t) => t.count !== null).map((t) => t.alias));
-  const fresh = (t: TitleEntry) => Math.max(0, (counts[t.alias] ?? 0) - (t.count ?? Infinity));
-  const titles = [...history].sort((a, b) => Number(fresh(b) > 0) - Number(fresh(a) > 0));
+  const { rooms: myRooms, history } = useMe();
+  const rooms = myRooms ?? [];
+  // комнаты и история — с сервера: свежие при каждом заходе на главную (смотрели и с других устройств)
+  useEffect(() => {
+    void refreshRooms();
+    void refreshHistory();
+  }, []);
+  // у тайтлов вышли новые серии — такие первыми
+  const fresh = (t: MyTitle) => t.fresh;
+  const titles = [...(history ?? [])].sort((a, b) => Number(fresh(b) > 0) - Number(fresh(a) > 0));
   const { first } = useTitleSearch(query);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export function Home() {
     });
   const watch = (alias: string) => start(alias, { alias });
   const random = () => start('random', async () => ({ alias: (await randomTitle()).alias }));
-  const resume = (e: TitleEntry) =>
+  const resume = (e: MyTitle) =>
     start(`h:${e.alias}`, { alias: e.alias, episodeId: e.episodeId, position: e.position });
   // без ника — экран «Присоединиться» в комнате спросит его
   const enterRoom = (code: string) => (settings.name.trim() ? openRoom(code) : navigate(roomPath(code)));
@@ -216,8 +218,8 @@ export function Home() {
       </header>
       <main className="lobby-body">{body}</main>
       <footer className="lobby-foot">
-        <button className="transfer-link rp" onClick={() => setSheet('transfer')}>
-          {Icon.transfer} перенести историю на другое устройство
+        <button className="transfer-link rp" onClick={() => setSheet('link')}>
+          {Icon.transfer} связать устройства — одна история на телефоне и компьютере
         </button>
       </footer>
       {sheet === 'name' && (
@@ -226,7 +228,7 @@ export function Home() {
           title={afterName.current ? 'Как тебя зовут? Ник увидят в комнате' : undefined}
           action={afterName.current ? 'Дальше' : undefined}
           onSave={(nick) => {
-            setSettings({ name: nick });
+            void saveName(nick);
             const next = afterName.current;
             afterName.current = null;
             setSheet(null);
@@ -235,7 +237,7 @@ export function Home() {
           onClose={closeSheet}
         />
       )}
-      {sheet === 'transfer' && <TransferSheet onClose={closeSheet} onDone={setToast} />}
+      {sheet === 'link' && <LinkSheet onClose={closeSheet} onDone={setToast} />}
       {toast && (
         <div className="toasts">
           <div className="toast">{toast}</div>
@@ -258,7 +260,7 @@ type Slide = {
   onAction(): void;
 };
 
-const continueSlide = (t: TitleEntry, onAction: () => void, busy: boolean): Slide => ({
+const continueSlide = (t: MyTitle, onAction: () => void, busy: boolean): Slide => ({
   key: `h:${t.alias}`,
   label: 'продолжить',
   title: t.title,
@@ -465,7 +467,7 @@ function PosterCard({
 }
 
 /** Комната, где зритель был: большая плитка с размытым постером, серией и временем. */
-function RoomTile({ entry: e, onOpen }: { entry: RoomEntry; onOpen(): void }) {
+function RoomTile({ entry: e, onOpen }: { entry: MyRoom; onOpen(): void }) {
   return (
     <div className="room-tile-slot">
       <button className="room-tile rp" onClick={onOpen}>
@@ -473,8 +475,10 @@ function RoomTile({ entry: e, onOpen }: { entry: RoomEntry; onOpen(): void }) {
         {e.poster && <img className="room-tile-poster" src={e.poster} alt="" loading="lazy" />}
         <span className="room-tile-text">
           <span className="room-tile-code">комната {e.code}</span>
-          <span className="room-tile-title">{e.title}</span>
-          <span className="room-tile-sub">{progress(e)}</span>
+          <span className="room-tile-title">{e.title ?? 'Аниме ещё не выбрано'}</span>
+          {e.ordinal !== null && (
+            <span className="room-tile-sub">{progress({ ...e, ordinal: e.ordinal })}</span>
+          )}
           {e.duration > 0 && (
             <span className="recent-bar">
               <i style={{ width: `${Math.min(100, (e.position / e.duration) * 100)}%` }} />

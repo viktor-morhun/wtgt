@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { isPlayable, positionAt } from '@wtgt/shared';
 import * as cmd from '../commands';
-import { getRoom, saveRoom, saveTitle, useTitles } from '../history';
+import { fetchSeen, saveName, useMe } from '../me';
 import { Icon } from '../icons';
 import type { Media } from '../kodik';
-import { enterRoom, hello, leaveRoom, serverNow, useNet } from '../net';
+import { enterRoom, hello, leaveRoom, useNet } from '../net';
 import { useBufferingReport, useKodik, usePlayback } from '../playback';
 import { useRelease } from '../release';
 import { takeCreated } from '../lobby';
@@ -21,8 +20,6 @@ import { dubLabel, episodeLabel, Stage } from './Stage';
 import { LatestList, TitlePicker } from './TitlePicker';
 
 const TOAST_MS = 2_000;
-/** Как часто запоминаем время просмотра, пока серия идёт. */
-const SAVE_MS = 5_000;
 
 /** Комната: видео и серии, шапка с участниками и приглашением (spec rooms). */
 export function Room({ code }: { code: string }) {
@@ -53,7 +50,9 @@ export function Room({ code }: { code: string }) {
   // тайтл в комнате ещё не выбран — вместо серий поиск тайтла
   const empty = !!session && session.alias === null;
   const picker = usePickRelease();
-  const watched = useTitles().find((t) => t.alias === release?.alias)?.seen;
+  const myId = useMe().me?.id;
+  const [watchedOf, setWatched] = useState<{ alias: string; seen: Record<string, number> } | null>(null);
+  const watched = watchedOf && watchedOf.alias === release?.alias ? watchedOf.seen : undefined;
   const [toast, setToast] = useState<string | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [tabPicked, setTab] = useState<'chat' | 'episodes' | 'dubs'>('episodes');
@@ -75,9 +74,7 @@ export function Room({ code }: { code: string }) {
   const playing = !!session && !session.paused;
   const chatVisible = tab === 'chat' && !fullscreen;
   const lastChatId = net.chat.at(-1)?.id ?? 0;
-  const unread = chatVisible
-    ? 0
-    : net.chat.filter((m) => m.id > seenId && !net.mine.includes(m.fromId)).length;
+  const unread = chatVisible ? 0 : net.chat.filter((m) => m.id > seenId && m.fromId !== myId).length;
   useVisualViewport();
   useBufferingReport(mediaRef, joined);
   useMediaSession({ enabled: joined, release, episode, paused: !playing, media: mediaRef });
@@ -86,41 +83,18 @@ export function Room({ code }: { code: string }) {
     if (chatVisible) setSeenId(lastChatId);
   }, [chatVisible, lastChatId]);
 
-  // комната, серия и время — в историю браузера: на главной «недавние», в пересозданной комнате — продолжение
+  // отметки просмотренных серий — с сервера (он пишет прогресс, пока смотрят); обновляем при смене серии
   useEffect(() => {
-    if (!joined || !session?.episodeId || !release || !episode || release.alias !== session.alias) return;
-    // пересозданная комната с начала — не затираем сохранённое, пока сервер не применил restore
-    const blank =
-      session.paused &&
-      session.position === 0 &&
-      net.by === null &&
-      (net.cause === 'join' || net.cause === 'release');
-    if (blank && getRoom(code)) return;
-    const save = () => {
-      const entry = {
-        alias: release.alias,
-        title: release.title,
-        poster: release.poster,
-        episodeId: episode.id,
-        ordinal: episode.ordinal,
-        position: Math.min(24 * 3600, positionAt(session, serverNow())),
-        duration: episode.duration,
-        dub: session.dub,
-        at: Date.now(),
-        serverAt: serverNow(),
-      };
-      saveRoom({ ...entry, code, rate: session.rate });
-      saveTitle({ ...entry, count: release.episodes.filter(isPlayable).length });
-    };
-    save();
-    const timer = session.paused ? undefined : setInterval(save, SAVE_MS);
-    window.addEventListener('pagehide', save);
+    if (!joined || !release) return;
+    let alive = true;
+    fetchSeen(release.alias).then(
+      (seen) => alive && setWatched({ alias: release.alias, seen }),
+      () => {},
+    );
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('pagehide', save);
-      save();
+      alive = false;
     };
-  }, [code, joined, session, release, episode, net.cause, net.by]);
+  }, [joined, release, session?.episodeId]);
 
   // соединение с комнатой живёт, пока открыта её страница
   useEffect(() => {
@@ -205,7 +179,7 @@ export function Room({ code }: { code: string }) {
   }, [joined, release, episode, net.session, mediaRef]);
 
   const join = (nick: string) => {
-    setSettings({ name: nick });
+    void saveName(nick);
     hello(nick);
     setJoined(true);
     // в обработчике нажатия: браузер разрешает звук этому видео; пауза, если сессия на паузе, — по сверке
@@ -362,7 +336,7 @@ export function Room({ code }: { code: string }) {
         <NameSheet
           current={name}
           onSave={(nick) => {
-            setSettings({ name: nick });
+            void saveName(nick);
             hello(nick);
           }}
           onClose={closeSheet}

@@ -476,7 +476,6 @@ function Osd({ session, release }: { session: Session | null; release: Release |
       next: ep ? episodeLabel(ep) : 'Следующая серия',
       release: release?.title ?? 'Другой тайтл',
       end: 'Конец',
-      restore: `${ep ? `${episodeLabel(ep)} · ` : ''}${formatTime(session.position)}`,
       dub: session.dub ? dubLabel(session.dub) : 'Другая озвучка',
       wait: '',
     };

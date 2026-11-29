@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createCatalog, normalizeRelease } from '../src/anilibria';
+import { createCatalog, normalizeRelease } from '../src/catalog/anilibria';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/tokyo-revengers.json', import.meta.url), 'utf8'));
 

@@ -13,12 +13,15 @@ import {
   type ServerMessage,
   type Session,
 } from '@wtgt/shared';
-import { CatalogError, type Catalog } from './anilibria';
-import type { SavedRoom } from './store';
+import { CatalogError, type Catalog } from '../catalog/anilibria';
+import type { RoomState } from '../db/rooms';
 
 export type Client = { send(msg: ServerMessage): void };
 type Peer = {
+  /** id соединения — для списка участников */
   id: string;
+  /** зритель по куке сессии; null — без куки (например, старая вкладка) */
+  viewerId: string | null;
   name: string | null;
   /** когда отправлял последние сообщения чата */
   sent: number[];
@@ -26,10 +29,25 @@ type Peer = {
   waiting: boolean;
 };
 
+/** Куда комната сохраняет себя: состояние, чат и прогресс зрителей (реализация — в реестре комнат, база). */
+export type HubStore = {
+  saveState(state: RoomState): Promise<void>;
+  addChat(m: { viewerId: string | null; author: string; body: string }): Promise<{ id: number; at: number }>;
+  recordProgress(
+    viewerIds: string[],
+    p: { alias: string; episodeId: string; position: number; dub: string | null },
+  ): Promise<void>;
+  /** зритель зашёл — комната попадает в его «Комнаты» */
+  visit(viewerId: string): void;
+  /** зритель сменил ник */
+  rename(viewerId: string, name: string): void;
+  log(err: unknown, msg: string): void;
+};
+
 /** Позиция паузы от клиента берётся, если она не дальше этого от расчётной (design D4). */
 const PAUSE_TRUST_S = 2;
 /** Столько последних сообщений чата помнит комната и отдаёт входящим. */
-const CHAT_HISTORY = 100;
+export const CHAT_HISTORY = 100;
 /** Не больше CHAT_BURST сообщений за CHAT_WINDOW_MS от одного соединения. */
 const CHAT_BURST = 5;
 const CHAT_WINDOW_MS = 5_000;
@@ -38,65 +56,53 @@ const WAIT_MS = 5_000;
 /** После ожидания столько не ждём снова: зритель с плохой связью не должен дёргать всех каждую секунду. */
 const WAIT_COOLDOWN_MS = 3_000;
 const WAIT_COOLDOWN_TIMEOUT_MS = 20_000;
+/** Состояние комнаты пишется в базу не чаще этого. */
+const SAVE_DEBOUNCE_MS = 1_000;
+/** Пока смотрят, прогресс зрителей пишется в историю так часто. */
+const PROGRESS_MS = 15_000;
 
-/** Сессия просмотра одной комнаты: состояние в памяти, рассылка всем подключённым. */
+type Options = {
+  catalog: Catalog;
+  store: HubStore;
+  /** с чего комната начинается: сохранённое в базе состояние */
+  state: RoomState;
+  /** последние сообщения чата из базы */
+  chat?: ChatMessage[];
+  now?: () => number;
+  waitMs?: number;
+};
+
+/**
+ * Сессия просмотра одной комнаты: живое состояние в памяти, рассылка всем подключённым.
+ * Каждое изменение сохраняется в базу, прогресс смотрящих — в их историю.
+ */
 export class Hub {
   session: Session;
+  private readonly catalog: Catalog;
+  private readonly store: HubStore;
+  private readonly now: () => number;
+  private readonly waitMs: number;
   private readonly clients = new Map<Client, Peer>();
   private nextId = 1;
-  private chat: ChatMessage[] = [];
-  private nextChatId = 1;
-  /** в комнате ещё никто ничего не менял — можно восстановить серию и время, сохранённые у зрителя */
-  private pristine = true;
-  /** на какой момент (часы сервера) известно состояние без изменений от зрителей: сохранённое или restore */
-  private knownAt = -1;
-  /** когда в последний раз менялась сессия или в комнате кто-то был */
-  private seenAt: number;
+  private chat: ChatMessage[];
   /** ждём загрузки у кого-то: пауза с этой version, по таймеру — играем дальше */
   private hold: { version: number; timer: ReturnType<typeof setTimeout> } | null = null;
   private holdAgainAt = 0;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** сообщения чата пишутся в базу по одному — в том порядке, в каком пришли */
+  private chatQueue: Promise<void> = Promise.resolve();
+  private readonly progressTimer: ReturnType<typeof setInterval>;
 
-  constructor(
-    private readonly catalog: Catalog,
-    defaultAlias: string | null,
-    private readonly now: () => number = Date.now,
-    private readonly waitMs = WAIT_MS,
-  ) {
-    this.session = {
-      alias: defaultAlias,
-      episodeId: null,
-      paused: true,
-      position: 0,
-      anchor: now(),
-      rate: 1,
-      dub: null,
-      version: 0,
-    };
-    this.seenAt = now();
-  }
-
-  /**
-   * Комнату удалили (пустая, перезапуск сервера), а её последнее состояние сохранено — начинаем с него
-   * на паузе. Зритель может прислать restore новее (смотрел с другого устройства, пока сервер не знал).
-   */
-  seed(saved: SavedRoom['session'], at: number): void {
-    this.session = { ...this.session, ...saved, paused: true, anchor: this.now() };
-    this.knownAt = at;
-    this.seenAt = at;
-  }
-
-  /**
-   * Последнее состояние для сохранения: позиция на сейчас, на паузе; null — тайтла ещё нет.
-   * at — на какой момент оно актуально: пока зрители ничего не нажимали, это время восстановленного
-   * (зашёл и вышел со старым прогрессом — свежее он от этого не становится), иначе — сейчас
-   * или когда ушёл последний.
-   */
-  snapshot(): Omit<SavedRoom, 'code'> | null {
-    const { alias, episodeId, rate, dub } = this.session;
-    if (!episodeId || !alias) return null;
-    const now = this.now();
-    const at = this.pristine ? Math.max(0, this.knownAt) : this.clients.size ? now : this.seenAt;
-    return { session: { alias, episodeId, position: freeze(this.session, now).position, rate, dub }, at };
+  constructor({ catalog, store, state, chat = [], now = Date.now, waitMs = WAIT_MS }: Options) {
+    this.catalog = catalog;
+    this.store = store;
+    this.now = now;
+    this.waitMs = waitMs;
+    this.chat = chat;
+    // после перезапуска сервера — на паузе: никто не смотрит, пока кто-нибудь не нажмёт
+    this.session = { ...state, paused: true, anchor: now(), version: 0 };
+    this.progressTimer = setInterval(() => !this.session.paused && this.recordAll(), PROGRESS_MS);
+    this.progressTimer.unref?.();
   }
 
   /** подключённые, включая ещё не представившихся */
@@ -120,7 +126,7 @@ export class Hub {
     }
     const first = release.episodes.find(isPlayable);
     if (!first || this.session.episodeId || this.session.alias !== alias) return;
-    this.commit({ ...this.session, ...this.at(first), position: 0, paused: true }, 'release', null, false);
+    this.commit({ ...this.session, ...this.at(first), position: 0, paused: true }, 'release', null);
   }
 
   /** Комнату создали сразу с тайтлом: с первой серии или с серии и времени из истории зрителя. */
@@ -143,9 +149,9 @@ export class Hub {
     );
   }
 
-  join(client: Client): void {
-    this.seenAt = this.now();
-    this.clients.set(client, { id: String(this.nextId++), name: null, sent: [], waiting: false });
+  join(client: Client, viewerId: string | null): void {
+    this.clients.set(client, { id: String(this.nextId++), viewerId, name: null, sent: [], waiting: false });
+    if (viewerId) this.store.visit(viewerId);
     client.send({ type: 'state', session: this.session, cause: 'join', by: null });
     this.sendMembers(client);
     client.send({ type: 'chat', messages: this.chat, history: true });
@@ -153,8 +159,11 @@ export class Hub {
   }
 
   leave(client: Client): void {
-    if (!this.clients.delete(client)) return;
-    this.seenAt = this.now();
+    const peer = this.clients.get(client);
+    if (!peer) return;
+    // где он остановился — в его историю
+    if (peer.name && peer.viewerId) this.record([peer.viewerId]);
+    this.clients.delete(client);
     this.endHoldIfReady();
     // никого не осталось — ставим на паузу, чтобы при возвращении не убежать на полсерии вперёд
     if (this.clients.size === 0 && !this.session.paused) {
@@ -171,6 +180,7 @@ export class Hub {
     switch (msg.type) {
       case 'hello':
         peer.name = msg.name;
+        if (peer.viewerId) this.store.rename(peer.viewerId, msg.name);
         this.broadcastMembers();
         return;
       case 'ping':
@@ -179,9 +189,11 @@ export class Hub {
       case 'release':
         return this.switchRelease(client, msg.input, by);
       case 'chat':
-        return this.say(client, peer, msg.text);
+        this.chatQueue = this.chatQueue.then(() => this.say(client, peer, msg.text));
+        return this.chatQueue;
       case 'restore':
-        return this.restore(msg);
+        // устарело: прогресс комнат теперь хранит сервер
+        return;
       case 'buffering':
         peer.waiting = msg.waiting;
         return msg.waiting ? this.startHold(peer) : this.endHoldIfReady();
@@ -260,53 +272,28 @@ export class Hub {
     }
   }
 
-  /** Сообщение в чат: только представившимся и не чаще CHAT_BURST за CHAT_WINDOW_MS. */
-  private say(client: Client, peer: Peer, text: string): void {
+  /** Сообщение в чат: только представившимся и не чаще CHAT_BURST за CHAT_WINDOW_MS; хранится в базе. */
+  private async say(client: Client, peer: Peer, text: string): Promise<void> {
     if (!peer.name) return this.error(client, 'bad_request', 'Сначала представься');
     const now = this.now();
     peer.sent = peer.sent.filter((t) => now - t < CHAT_WINDOW_MS);
     if (peer.sent.length >= CHAT_BURST) return this.error(client, 'too_fast', 'Слишком часто');
     peer.sent.push(now);
-    const message: ChatMessage = { id: this.nextChatId++, fromId: peer.id, from: peer.name, text, at: now };
+    let saved: { id: number; at: number };
+    try {
+      saved = await this.store.addChat({ viewerId: peer.viewerId, author: peer.name, body: text });
+    } catch {
+      return this.error(client, 'unavailable', 'Сообщение не отправилось');
+    }
+    const message: ChatMessage = {
+      id: saved.id,
+      fromId: peer.viewerId ?? '',
+      from: peer.name,
+      text,
+      at: saved.at,
+    };
     this.chat = [...this.chat, message].slice(-CHAT_HISTORY);
     this.broadcast({ type: 'chat', messages: [message], history: false });
-  }
-
-  /**
-   * Комнату пересоздали (перезапуск сервера, пустая удалилась), а у зрителя сохранены серия и время —
-   * продолжаем с них на паузе. Если в комнате уже что-то меняли, сохранённое не нужно; из нескольких
-   * сохранённых (сервер, разные устройства) берём самое свежее по at — старое устройство не откатывает
-   * прогресс, набранный на другом.
-   */
-  private async restore(msg: Extract<ClientMessage, { type: 'restore' }>): Promise<void> {
-    const at = msg.at ?? 0;
-    const fresher = () => this.pristine && at > this.knownAt;
-    if (!fresher()) return;
-    let release: Release;
-    try {
-      release = await this.catalog.get(msg.alias);
-    } catch {
-      return;
-    }
-    const ep = release.episodes.find((e) => e.id === msg.episodeId);
-    if (!ep || !isPlayable(ep) || !fresher()) return;
-    const position = ep.duration > 0 ? Math.min(msg.position, ep.duration) : msg.position;
-    this.knownAt = at;
-    this.commit(
-      {
-        ...this.session,
-        alias: release.alias,
-        ...this.at(ep, msg.dub ?? null),
-        position,
-        paused: true,
-        rate: msg.rate,
-        anchor: this.now(),
-      },
-      'restore',
-      null,
-      // restore — не действие зрителя: более свежий restore ещё может его заменить
-      false,
-    );
   }
 
   /** Конец серии: следующая играет сразу; дубли от других клиентов отсекаются по version. */
@@ -380,9 +367,7 @@ export class Hub {
     return { episodeId: ep.id, dub: pickDub(ep, preferred) };
   }
 
-  /** touched = false — изменение не от зрителей (первая серия при старте), восстановление ещё возможно */
-  private commit(next: Session, cause: Cause, by: string | null, touched = true): void {
-    if (touched) this.pristine = false;
+  private commit(next: Session, cause: Cause, by: string | null): void {
     // кто-то нажал сам, пока ждали загрузки, — ожидание больше не наше
     if (this.hold && cause !== 'wait') {
       clearTimeout(this.hold.timer);
@@ -390,6 +375,54 @@ export class Hub {
     }
     this.session = { ...next, version: this.session.version + 1 };
     this.broadcast({ type: 'state', session: this.session, cause, by });
+    this.persist();
+    this.recordAll();
+  }
+
+  /** Состояние комнаты — в базу, не чаще раза в SAVE_DEBOUNCE_MS (серия перемоток — одна запись). */
+  private persist(): void {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => void this.flush(), SAVE_DEBOUNCE_MS);
+    this.saveTimer.unref?.();
+  }
+
+  /** Записать состояние сейчас (комнату закрывают, сервер выключается). */
+  async flush(): Promise<void> {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    const { alias, episodeId, rate, dub } = this.session;
+    const position = freeze(this.session, this.now()).position;
+    try {
+      await this.store.saveState({ alias, episodeId, position, rate, dub });
+    } catch (err) {
+      this.store.log(err, 'не сохранилось состояние комнаты');
+    }
+  }
+
+  /** Прогресс всех, кто смотрит (представились и узнаны по куке), — в их историю. */
+  private recordAll(): void {
+    const ids = [...this.clients.values()].flatMap((p) => (p.name && p.viewerId ? [p.viewerId] : []));
+    this.record(ids);
+  }
+
+  private record(viewerIds: string[]): void {
+    const { alias, episodeId } = this.session;
+    if (!viewerIds.length || !alias || !episodeId) return;
+    const position = freeze(this.session, this.now()).position;
+    void this.store.recordProgress([...new Set(viewerIds)], {
+      alias,
+      episodeId,
+      position,
+      dub: this.session.dub,
+    });
+  }
+
+  /** Закрыть комнату: таймеры, последнее состояние — в базу. */
+  async close(): Promise<void> {
+    clearInterval(this.progressTimer);
+    clearTimeout(this.hold?.timer);
+    this.hold = null;
+    await this.flush();
   }
 
   private error(client: Client, code: ErrorCode, message: string): void {

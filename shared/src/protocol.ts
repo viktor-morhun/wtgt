@@ -109,7 +109,7 @@ export const nameSchema = cleanText(NAME_MAX);
 export const CHAT_MAX = 500;
 export const chatTextSchema = cleanText(CHAT_MAX);
 
-/** Сообщение чата; fromId — id соединения автора, at — Date.now() сервера. */
+/** Сообщение чата; fromId — id зрителя-автора (Me.id; '' — неизвестен), at — Date.now() сервера. */
 export type ChatMessage = { id: number; fromId: string; from: string; text: string; at: number };
 
 /** Код комнаты: 6 символов, строчные буквы и цифры без похожих 0/o и 1/l. */
@@ -126,28 +126,42 @@ export function newRoomCode(random: (n: number) => number = (n) => Math.floor(Ma
 
 export type Member = { id: string; name: string };
 
-/** Последнее известное состояние комнаты — для плиток на главной (GET /api/rooms/progress). */
-export type RoomProgress = {
+/** Зритель без аккаунта (GET /api/me): узнаётся по куке сессии; устройств может быть несколько. */
+export type Me = { id: string; name: string | null };
+
+/** Комната зрителя на главной (GET /api/me/rooms): где в ней остановились — с любого устройства. */
+export type MyRoom = {
+  code: string;
+  /** null — тайтл в комнате ещё не выбран */
+  alias: string | null;
+  title: string | null;
+  poster: string | null;
+  ordinal: number | null;
+  position: number;
+  duration: number;
+  /** ISO-время последнего захода */
+  lastVisitAt: string;
+};
+
+/** Тайтл в истории зрителя (GET /api/me/history). */
+export type MyTitle = {
   alias: string;
   title: string;
   poster: string | null;
   episodeId: string;
   ordinal: number;
-  duration: number;
   position: number;
-  rate: Rate;
+  duration: number;
   dub: string | null;
-  /** на какой момент (часы сервера) это актуально */
-  at: number;
+  updatedAt: string;
+  /** сколько серий досмотрено */
+  watched: number;
+  /** сколько серий вышло с прошлого просмотра */
+  fresh: number;
 };
 
-/** POST /api/transfer: комнаты, история и ник — как их хранит браузер (разбирает получатель). */
-export const transferSchema = z.object({
-  rooms: z.array(z.record(z.string(), z.unknown())).max(50),
-  history: z.array(z.record(z.string(), z.unknown())).max(100),
-  name: z.string().max(NAME_MAX).optional(),
-});
-export type Transfer = z.infer<typeof transferSchema>;
+/** Код, чтобы связать ещё одно устройство (POST /api/me/link). */
+export type LinkCode = { code: string; expiresAt: string };
 
 /** POST /api/rooms: комната сразу с тайтлом (и с серии и времени — продолжить из истории). */
 export const createRoomSchema = z
@@ -173,7 +187,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat'), text: chatTextSchema }),
   /** у зрителя видео грузится (true) или снова готово (false): комната ждёт его до нескольких секунд */
   z.object({ type: z.literal('buffering'), waiting: z.boolean() }),
-  /** серия и время, сохранённые у зрителя: применяются, только если в комнате ещё ничего не меняли */
+  /** устарело: прогресс комнат теперь хранит сервер; старые вкладки ещё присылают — игнорируется */
   z.object({
     type: z.literal('restore'),
     alias: z.string().min(1).max(120),
@@ -190,18 +204,7 @@ export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
 /** Что изменило сессию — для коротких подсказок поверх видео. */
 export type Cause =
-  | 'join'
-  | 'play'
-  | 'pause'
-  | 'seek'
-  | 'rate'
-  | 'episode'
-  | 'release'
-  | 'next'
-  | 'end'
-  | 'restore'
-  | 'dub'
-  | 'wait';
+  'join' | 'play' | 'pause' | 'seek' | 'rate' | 'episode' | 'release' | 'next' | 'end' | 'dub' | 'wait';
 
 export type ErrorCode = 'not_found' | 'unavailable' | 'bad_request' | 'too_fast';
 

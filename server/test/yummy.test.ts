@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createCatalog } from '../src/anilibria';
-import { normalizeYummy } from '../src/yummy';
+import { createCatalog } from '../src/catalog/anilibria';
+import { normalizeYummy } from '../src/catalog/yummy';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/yummy-devochka.json', import.meta.url), 'utf8'));
 

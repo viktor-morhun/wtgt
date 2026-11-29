@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { formatTime, isPlayable, type Episode, type Release } from '@wtgt/shared';
 import * as cmd from '../commands';
-import { WATCHED } from '../history';
+import { WATCHED } from '../me';
 import { dubLabel, episodeLabel } from './Stage';
 
 /** Список серий как очередь в listen-together: текущая выделена, у неё эквалайзер, пока идёт. */

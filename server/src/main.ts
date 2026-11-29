@@ -1,30 +1,42 @@
-import { fileURLToPath } from 'node:url';
-import { createCatalog } from './anilibria';
+import { createCatalog } from './catalog/anilibria';
+import { createFinder } from './catalog/search';
 import { buildApp } from './app';
-import { createFinder } from './search';
-import { fileStore } from './store';
+import { loadConfig } from './config';
+import { connect } from './db';
 
-const port = Number(process.env.PORT ?? 3000);
-/** тайтл новой комнаты; по умолчанию комната начинается без тайтла */
-const defaultRelease = process.env.DEFAULT_RELEASE || null;
-/** где хранить последние состояния комнат между перезапусками; не задано — только в памяти */
-const dataDir = process.env.DATA_DIR || null;
-const webDist = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
+let config: ReturnType<typeof loadConfig>;
+try {
+  config = loadConfig();
+} catch (e) {
+  // без стектрейса: что не так с окружением — и всё
+  console.error((e as Error).message);
+  process.exit(1);
+}
+const database = connect(config.databaseUrl);
+// схема базы — до приёма запросов: новые таблицы и поля появляются сами при деплое
+await database.migrate();
 
 const app = await buildApp({
+  database,
   catalog: createCatalog(),
   finder: createFinder(),
-  rooms: dataDir ? { store: fileStore(`${dataDir}/rooms.json`) } : undefined,
-  defaultRelease,
-  webDist,
-  logger: { level: process.env.LOG_LEVEL ?? 'info' },
+  defaultRelease: config.defaultRelease,
+  webDist: config.webDist,
+  secureCookies: config.secureCookies,
+  logger: { level: config.logLevel },
 });
 
-const shutdown = async () => {
+let stopping = false;
+const shutdown = async (signal: string) => {
+  if (stopping) return;
+  stopping = true;
+  app.log.info({ signal }, 'shutting down');
+  // комнаты сохраняются в базу в onClose, потом закрываем соединения с ней
   await app.close();
+  await database.close();
   process.exit(0);
 };
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
 
-await app.listen({ port, host: '0.0.0.0' });
+await app.listen({ port: config.port, host: '0.0.0.0' });

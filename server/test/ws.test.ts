@@ -1,113 +1,24 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { readFileSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import type { ClientMessage, ServerMessage, Session } from '@wtgt/shared';
-import { CatalogError, normalizeRelease, type Catalog } from '../src/anilibria';
-import { buildApp, WS_CLOSE_NO_ROOM } from '../src/app';
-import type { SavedRoom } from '../src/store';
-import { normalizeYummy } from '../src/yummy';
+import { CatalogError } from '../src/catalog/anilibria';
+import { WS_CLOSE_NO_ROOM } from '../src/app';
+import {
+  connect,
+  names,
+  okCatalog,
+  release,
+  sessionOf,
+  sleep,
+  start,
+  state,
+  useTestServer,
+  yummy,
+} from './helpers';
 
-const release = normalizeRelease(
-  JSON.parse(readFileSync(new URL('./fixtures/tokyo-revengers.json', import.meta.url), 'utf8')),
-);
-const yummy = normalizeYummy(
-  JSON.parse(readFileSync(new URL('./fixtures/yummy-devochka.json', import.meta.url), 'utf8')),
-);
-const okCatalog: Catalog = {
-  get: async (alias) => {
-    if (alias === 'tokyo-revengers') return release;
-    if (alias === yummy.alias) return yummy;
-    if (alias === 'other') return { ...release, alias: 'other', title: 'Другой' };
-    throw new CatalogError('not_found', 'Релиз не найден');
-  },
-};
-
-type Pred = (m: ServerMessage) => boolean;
-type Conn = {
-  send(msg: ClientMessage): void;
-  /** следующее подходящее сообщение (уже пришедшее или будущее); забирает его из лога */
-  next(pred: Pred, timeoutMs?: number): Promise<ServerMessage>;
-  log: ServerMessage[];
-  close(): void;
-};
-
-let apps: Awaited<ReturnType<typeof buildApp>>[] = [];
-afterEach(async () => {
-  await Promise.all(apps.map((a) => a.close()));
-  apps = [];
-});
-
-async function start(catalog = okCatalog, opts: Partial<Parameters<typeof buildApp>[0]> = {}) {
-  const app = await buildApp({ catalog, defaultRelease: 'tokyo-revengers', ...opts });
-  apps.push(app);
-  await app.listen({ port: 0, host: '127.0.0.1' });
-  const { port } = app.server.address() as AddressInfo;
-  const http = `http://127.0.0.1:${port}`;
-  const room = async () => {
-    const { code } = (await (await fetch(`${http}/api/rooms`, { method: 'POST' })).json()) as {
-      code: string;
-    };
-    await app.rooms.hub(code)!.ensureEpisode();
-    return code;
-  };
-  return { app, http, room, url: (code: string) => `ws://127.0.0.1:${port}/ws?room=${code}` };
-}
-
-function connect(url: string): Promise<Conn> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
-    const log: ServerMessage[] = [];
-    const waiters: { pred: Pred; done: (m: ServerMessage) => void }[] = [];
-    const take = (m: ServerMessage) => log.splice(log.indexOf(m), 1);
-    ws.on('message', (d) => {
-      const m = JSON.parse(String(d)) as ServerMessage;
-      log.push(m);
-      const w = waiters.find((w) => w.pred(m));
-      if (w) {
-        waiters.splice(waiters.indexOf(w), 1);
-        take(m);
-        w.done(m);
-      }
-    });
-    ws.on('error', reject);
-    ws.on('open', () =>
-      resolve({
-        log,
-        send: (msg) => ws.send(JSON.stringify(msg)),
-        close: () => ws.close(),
-        next: (pred, timeoutMs = 2000) => {
-          const seen = log.find(pred);
-          if (seen) {
-            take(seen);
-            return Promise.resolve(seen);
-          }
-          return new Promise((done, fail) => {
-            const t = setTimeout(() => fail(new Error('timeout')), timeoutMs);
-            waiters.push({ pred, done: (m) => (clearTimeout(t), done(m)) });
-          });
-        },
-      }),
-    );
-  });
-}
-
-const state =
-  (cause?: string): Pred =>
-  (m) =>
-    m.type === 'state' && (!cause || m.cause === cause);
-const sessionOf = (m: ServerMessage): Session => {
-  if (m.type !== 'state') throw new Error(`ожидали state, пришло ${m.type}`);
-  return m.session;
-};
-const names =
-  (...expected: string[]): Pred =>
-  (m) =>
-    m.type === 'members' && m.members.map((x) => x.name).join(',') === expected.join(',');
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+useTestServer();
 
 describe('комната по WS', () => {
   it('новая комната: первая серия, пауза, 0, 1x', async () => {
@@ -329,69 +240,6 @@ describe('комната по WS', () => {
     expect(closed).toBe(WS_CLOSE_NO_ROOM);
   });
 
-  it('restore: пересозданная комната продолжает с сохранённых серии и времени, только пока её не трогали', async () => {
-    const { url, app } = await start();
-    const a = await connect(url('zzzzzz'));
-    await a.next(state('join'));
-    await app.rooms.hub('zzzzzz')!.ensureEpisode();
-    const ep5 = release.episodes[4]!.id;
-    a.send({ type: 'restore', alias: 'other', episodeId: ep5, position: 600, rate: 1.5 });
-    expect(await a.next(state('restore'))).toMatchObject({
-      by: null,
-      session: { alias: 'other', episodeId: ep5, position: 600, paused: true, rate: 1.5 },
-    });
-    // второй зритель со своим сохранённым временем ничего не перебивает
-    const b = await connect(url('zzzzzz'));
-    b.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep5, position: 10, rate: 1 });
-    await sleep(100);
-    expect(b.log.filter(state('restore'))).toHaveLength(0);
-    expect(app.rooms.hub('zzzzzz')!.session).toMatchObject({ alias: 'other', position: 600 });
-    a.close();
-    b.close();
-  });
-
-  it('restore после действий зрителей игнорируется', async () => {
-    const { url, room, app } = await start();
-    const code = await room();
-    const a = await connect(url(code));
-    a.send({ type: 'seek', position: 30 });
-    await a.next(state('seek'));
-    a.send({ type: 'restore', alias: 'other', episodeId: release.episodes[4]!.id, position: 600, rate: 1 });
-    await sleep(100);
-    expect(a.log.filter(state('restore'))).toHaveLength(0);
-    expect(app.rooms.hub(code)!.session).toMatchObject({ alias: 'tokyo-revengers', position: 30 });
-    a.close();
-  });
-
-  it('restore YummyAnime возвращает и озвучку; пропавшая озвучка — первая доступная', async () => {
-    const { url, room } = await start();
-    const a = await connect(url(await room()));
-    a.send({
-      type: 'restore',
-      alias: yummy.alias,
-      episodeId: '1',
-      position: 90,
-      rate: 1,
-      dub: 'Озвучка Jaskier',
-    });
-    expect(sessionOf(await a.next(state('restore')))).toMatchObject({
-      episodeId: '1',
-      dub: 'Озвучка Jaskier',
-    });
-    const b = await connect(url(await room()));
-    b.send({
-      type: 'restore',
-      alias: yummy.alias,
-      episodeId: '2',
-      position: 90,
-      rate: 1,
-      dub: 'Озвучка Jaskier',
-    });
-    expect(sessionOf(await b.next(state('restore')))).toMatchObject({ dub: 'Субтитры Crunchyroll' });
-    a.close();
-    b.close();
-  });
-
   it('все ушли во время игры — пауза; пустая комната удаляется по таймауту', async () => {
     const { url, room, app } = await start(okCatalog, { rooms: { emptyTtlMs: 150 } });
     const code = await room();
@@ -419,7 +267,7 @@ describe('комната по WS', () => {
         throw new CatalogError('unavailable', 'AniLibria не отвечает');
       },
     });
-    expect(await (await fetch(`${http}/healthz`)).json()).toEqual({ ok: true });
+    expect(await (await fetch(`${http}/healthz`)).json()).toEqual({ ok: true, db: true });
     expect((await fetch(`${http}/api/release/tokyo-revengers`)).status).toBe(502);
     const a = await connect(url(await room()));
     expect(sessionOf(await a.next(state('join'))).episodeId).toBeNull();
@@ -463,16 +311,6 @@ describe('комната без тайтла и с тайтлом сразу', (
     a.close();
   });
 
-  it('пустая пересозданная комната принимает restore', async () => {
-    const { url } = await start(okCatalog, { defaultRelease: null });
-    const a = await connect(url('zzzzzz'));
-    await a.next(state('join'));
-    const ep3 = release.episodes[2]!.id;
-    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep3, position: 42, rate: 1 });
-    expect(sessionOf(await a.next(state('restore')))).toMatchObject({ episodeId: ep3, position: 42 });
-    a.close();
-  });
-
   it('POST /api/rooms {alias, episodeId, position} — комната сразу с серии и времени', async () => {
     const { url, http } = await start(okCatalog, { defaultRelease: null });
     const ep5 = release.episodes[4]!.id;
@@ -505,28 +343,6 @@ describe('комната без тайтла и с тайтлом сразу', (
     });
     expect(res.status).toBe(404);
     expect(app.rooms.size).toBe(0);
-  });
-});
-
-describe('перенос истории', () => {
-  it('POST /api/transfer → код; GET по коду (в любом регистре) отдаёт то же; чужой код — 404', async () => {
-    const { http } = await start();
-    const data = { rooms: [{ code: 'abcdef' }], history: [{ alias: 'tokyo-revengers' }], name: 'Вика' };
-    const res = await fetch(`${http}/api/transfer`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    const { code } = (await res.json()) as { code: string };
-    expect(code).toMatch(/^[a-z2-9]{6}$/);
-    expect(await (await fetch(`${http}/api/transfer/${code.toUpperCase()}`)).json()).toEqual(data);
-    expect((await fetch(`${http}/api/transfer/zzzzzz`)).status).toBe(404);
-    const bad = await fetch(`${http}/api/transfer`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ rooms: 'нет' }),
-    });
-    expect(bad.status).toBe(400);
   });
 });
 
@@ -633,127 +449,5 @@ describe('ждём отстающих', () => {
     a.close();
     b.close();
     anon.close();
-  });
-});
-
-describe('прогресс с другого устройства', () => {
-  const ep = (i: number) => release.episodes[i]!.id;
-  /** простое хранилище в памяти — как файл, только без диска */
-  const memoryStore = () => {
-    let rooms: SavedRoom[] = [];
-    return { load: () => rooms, save: (r: SavedRoom[]) => void (rooms = r) };
-  };
-
-  it('удалённая комната продолжается с того, где смотрели последними; старый restore её не откатывает', async () => {
-    const { url } = await start(okCatalog, { rooms: { emptyTtlMs: 50 } });
-    // устройство B: смотрело до 5-й серии, 10:00
-    const b = await connect(url('zzzzzz'));
-    await b.next(state('join'));
-    b.send({ type: 'hello', name: 'Вика' });
-    b.send({ type: 'episode', episodeId: ep(4) });
-    await b.next(state('episode'));
-    b.send({ type: 'seek', position: 600 });
-    await b.next(state('seek'));
-    b.close();
-    await sleep(150); // комната пустая — удалилась, состояние запомнено
-    // устройство A: открыло ту же комнату со старым прогрессом (3-я серия, 1:00) из своего браузера
-    const a = await connect(url('zzzzzz'));
-    expect(sessionOf(await a.next(state('join')))).toMatchObject({ episodeId: ep(4), position: 600 });
-    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: 1 });
-    await sleep(100);
-    expect(a.log.filter(state('restore'))).toHaveLength(0);
-    a.close();
-  });
-
-  it('restore новее сохранённого на сервере — применяется', async () => {
-    const { url } = await start(okCatalog, { rooms: { emptyTtlMs: 50 } });
-    const b = await connect(url('zzzzzz'));
-    await b.next(state('join'));
-    b.send({ type: 'release', input: 'tokyo-revengers' });
-    await b.next(state('release'));
-    b.close();
-    await sleep(150);
-    const a = await connect(url('zzzzzz'));
-    await a.next(state('join'));
-    a.send({
-      type: 'restore',
-      alias: 'tokyo-revengers',
-      episodeId: ep(6),
-      position: 30,
-      rate: 1,
-      at: Date.now(),
-    });
-    expect(sessionOf(await a.next(state('restore')))).toMatchObject({ episodeId: ep(6), position: 30 });
-    a.close();
-  });
-
-  it('без сохранённого: из нескольких restore побеждает самый свежий, а не первый', async () => {
-    const { url } = await start(okCatalog);
-    const a = await connect(url('zzzzzz'));
-    await a.next(state('join'));
-    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: 1000 });
-    await a.next(state('restore'));
-    const b = await connect(url('zzzzzz'));
-    b.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(4), position: 600, rate: 1, at: 2000 });
-    expect(sessionOf(await a.next(state('restore')))).toMatchObject({ episodeId: ep(4), position: 600 });
-    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: 1500 });
-    await sleep(100);
-    expect(b.log.filter(state('restore'))).toHaveLength(1);
-    a.close();
-    b.close();
-  });
-
-  it('зашёл со старым прогрессом и вышел — сохранённое не становится «свежее» более нового', async () => {
-    const { url, app } = await start(okCatalog, { rooms: { emptyTtlMs: 50 } });
-    const old = Date.now() - 3600_000;
-    const a = await connect(url('zzzzzz'));
-    await a.next(state('join'));
-    a.send({ type: 'restore', alias: 'tokyo-revengers', episodeId: ep(2), position: 60, rate: 1, at: old });
-    await a.next(state('restore'));
-    a.close();
-    await sleep(150);
-    expect(app.rooms.progress('zzzzzz')).toMatchObject({ at: old, session: { position: 60 } });
-  });
-
-  it('состояния комнат переживают перезапуск сервера (store)', async () => {
-    const store = memoryStore();
-    const first = await start(okCatalog, { rooms: { store } });
-    const a = await connect(first.url('zzzzzz'));
-    await a.next(state('join'));
-    a.send({ type: 'episode', episodeId: ep(7) });
-    await a.next(state('episode'));
-    a.send({ type: 'seek', position: 123 });
-    await a.next(state('seek'));
-    a.close();
-    await first.app.close();
-    expect(store.load().map((r) => r.code)).toEqual(['zzzzzz']);
-    const second = await start(okCatalog, { rooms: { store } });
-    const b = await connect(second.url('zzzzzz'));
-    expect(sessionOf(await b.next(state('join')))).toMatchObject({
-      episodeId: ep(7),
-      position: 123,
-      paused: true,
-    });
-    b.close();
-  });
-
-  it('/api/rooms/progress: серия, время и тайтл — для плиток на главной', async () => {
-    const { url, http } = await start(okCatalog);
-    const a = await connect(url('zzzzzz'));
-    await a.next(state('join'));
-    a.send({ type: 'seek', position: 42 });
-    await a.next(state('seek'));
-    const res = (await (await fetch(`${http}/api/rooms/progress?code=zzzzzz&code=abcdef`)).json()) as Record<
-      string,
-      unknown
-    >;
-    expect(Object.keys(res)).toEqual(['zzzzzz']);
-    expect(res.zzzzzz).toMatchObject({
-      alias: 'tokyo-revengers',
-      ordinal: 1,
-      position: 42,
-      title: 'Токийские мстители',
-    });
-    a.close();
   });
 });

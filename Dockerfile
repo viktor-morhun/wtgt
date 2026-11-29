@@ -15,7 +15,8 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm -r build
 # Только прод-зависимости сервера (shared вшит в бандл tsup)
-RUN pnpm --filter @wtgt/server deploy --prod --legacy /out && cp -r server/dist /out/
+# миграции базы применяются при старте сервера — кладём их рядом со сборкой
+RUN pnpm --filter @wtgt/server deploy --prod --legacy /out && cp -r server/dist server/drizzle /out/
 
 # ---------- Рантайм ----------
 FROM node:24-slim AS runtime
@@ -26,13 +27,11 @@ RUN apt-get update \
 WORKDIR /app/server
 COPY --from=build --chown=node:node /out ./
 COPY --from=build --chown=node:node /app/web/dist /app/web
-# последние состояния комнат; чтобы пережили передеплой — смонтировать сюда постоянный том
-RUN mkdir -p /app/data && chown node:node /app/data
 
 ENV NODE_ENV=production \
     PORT=3000 \
-    WEB_DIST=/app/web \
-    DATA_DIR=/app/data
+    WEB_DIST=/app/web
+# DATABASE_URL — обязательно: postgres://user:pass@host:5432/db (в Coolify — переменная приложения)
 
 USER node
 EXPOSE 3000

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CHAT_MAX, type ChatMessage } from '@wtgt/shared';
 import { Icon } from '../icons';
+import { useMe } from '../me';
 import { say, useNet } from '../net';
 import { Avatar } from './Avatars';
 
@@ -17,7 +18,9 @@ const clock = (at: number) =>
 
 /** Чат комнаты: лента как в мессенджере и поле ввода снизу; черновик живёт, пока открыта комната. */
 export function Chat({ joined, onTyping }: { joined: boolean; onTyping(typing: boolean): void }) {
-  const { chat, mine, online } = useNet();
+  const { chat, online } = useNet();
+  const myId = useMe().me?.id;
+  const mine = (m: ChatMessage) => !!myId && m.fromId === myId;
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -33,7 +36,7 @@ export function Chat({ joined, onTyping }: { joined: boolean; onTyping(typing: b
   // новое сообщение: внизу или своё — едем к нему, иначе показываем «новые»
   useLayoutEffect(() => {
     if (!last) return;
-    if (stuck.current || mine.includes(last.fromId)) {
+    if (stuck.current || mine(last)) {
       toBottom();
       setBehind(false);
     } else setBehind(true);
@@ -70,7 +73,7 @@ export function Chat({ joined, onTyping }: { joined: boolean; onTyping(typing: b
         {chat.length === 0 ? (
           <div className="empty hint">пока тихо</div>
         ) : (
-          chat.map((m, i) => <Bubble key={m.id} m={m} prev={chat[i - 1]} me={mine.includes(m.fromId)} />)
+          chat.map((m, i) => <Bubble key={m.id} m={m} prev={chat[i - 1]} me={mine(m)} />)
         )}
       </div>
       {behind && (
@@ -140,14 +143,15 @@ function Bubble({ m, prev, me }: { m: ChatMessage; prev: ChatMessage | undefined
 
 /** Свежие сообщения поверх видео в полноэкранном режиме — чат там не виден. */
 export function ChatOverlay() {
-  const { chat, mine } = useNet();
+  const { chat } = useNet();
+  const myId = useMe().me?.id;
   const [shown, setShown] = useState<ChatMessage[]>([]);
   const last = chat.at(-1);
   const startId = useRef(last?.id ?? 0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
-    if (!last || last.id <= startId.current || mine.includes(last.fromId)) return;
+    if (!last || last.id <= startId.current || (!!myId && last.fromId === myId)) return;
     setShown((s) => [...s, last].slice(-OVERLAY_COUNT));
     const id = last.id;
     timers.current.push(setTimeout(() => setShown((s) => s.filter((x) => x.id !== id)), OVERLAY_MS));
