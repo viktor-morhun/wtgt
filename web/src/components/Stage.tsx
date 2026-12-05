@@ -29,7 +29,8 @@ const DOUBLE_TAP_MS = 300;
 const SEEK_STREAK_MS = 700;
 const SEEK_STEP_S = 10;
 
-export const episodeLabel = (e: Episode) => `Серия ${e.ordinal}`;
+/** «Серия 5»; видео по прямой ссылке — одно, просто «Видео». */
+export const episodeLabel = (e: Episode) => (e.stream ? 'Видео' : `Серия ${e.ordinal}`);
 
 /** «Озвучка SHIZA Project» → «SHIZA Project»; субтитры и дубляж оставляем как есть. */
 export const dubLabel = (name: string) => name.replace(/^Озвучка\s+/i, '');

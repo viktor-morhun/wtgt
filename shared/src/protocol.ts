@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DIRECT_URL_MAX } from './alias';
 
 export const RATES = [0.5, 1, 1.25, 1.5, 2] as const;
 export type Rate = (typeof RATES)[number];
@@ -20,13 +21,16 @@ export type Episode = {
   hls: Partial<Record<Quality, string>>;
   /** озвучки в плеере Kodik (YummyAnime); популярные первыми */
   dubs?: Dub[];
+  /** видео по прямой ссылке: файл (.mp4, .webm) — в <video>, поток (.m3u8) — через hls.js */
+  stream?: { url: string; kind: 'file' | 'hls' };
   /** опенинг и эндинг, секунды (AniLibria размечает не все серии) */
   skips?: Skip[];
 };
 
 export type Skip = { kind: 'opening' | 'ending'; from: number; to: number };
 
-export const isPlayable = (e: Episode): boolean => Object.keys(e.hls).length > 0 || !!e.dubs?.length;
+export const isPlayable = (e: Episode): boolean =>
+  Object.keys(e.hls).length > 0 || !!e.dubs?.length || !!e.stream;
 
 /** Озвучка серии: прежняя, если она есть и в этой серии, иначе первая; null — у серии нет озвучек. */
 export function pickDub(e: Episode, preferred: string | null): string | null {
@@ -166,7 +170,10 @@ export type LinkCode = { code: string; expiresAt: string };
 /** POST /api/rooms: комната сразу с тайтлом (и с серии и времени — продолжить из истории). */
 export const createRoomSchema = z
   .object({
-    alias: z.string().min(1).max(120),
+    alias: z
+      .string()
+      .min(1)
+      .max(DIRECT_URL_MAX + 10),
     episodeId: z.string().min(1).max(100).optional(),
     position: position.optional(),
   })
@@ -180,7 +187,14 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('seek'), position }),
   z.object({ type: z.literal('rate'), rate: rateSchema }),
   z.object({ type: z.literal('episode'), episodeId: z.string().min(1).max(100) }),
-  z.object({ type: z.literal('release'), input: z.string().min(1).max(300) }),
+  // ссылка на видео бывает длинной (подписанные ссылки CDN)
+  z.object({
+    type: z.literal('release'),
+    input: z
+      .string()
+      .min(1)
+      .max(DIRECT_URL_MAX + 100),
+  }),
   z.object({ type: z.literal('dub'), dub: z.string().min(1).max(200) }),
   z.object({ type: z.literal('ended'), episodeId: z.string().min(1).max(100), version: z.number().int() }),
   z.object({ type: z.literal('ping'), t0: z.number() }),
@@ -190,7 +204,10 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   /** устарело: прогресс комнат теперь хранит сервер; старые вкладки ещё присылают — игнорируется */
   z.object({
     type: z.literal('restore'),
-    alias: z.string().min(1).max(120),
+    alias: z
+      .string()
+      .min(1)
+      .max(DIRECT_URL_MAX + 10),
     episodeId: z.string().min(1).max(100),
     position,
     rate: rateSchema,

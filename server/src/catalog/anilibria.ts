@@ -1,17 +1,21 @@
 import { z } from 'zod';
-import { isYummy, QUALITIES, YUMMY_PREFIX, type Episode, type Release, type Skip } from '@wtgt/shared';
+import {
+  DIRECT_PREFIX,
+  isDirect,
+  isYummy,
+  QUALITIES,
+  YUMMY_PREFIX,
+  type Episode,
+  type Release,
+  type Skip,
+} from '@wtgt/shared';
+import { probeDirect, type Resolve } from './direct';
+import { CatalogError } from './errors';
 import { normalizeYummy, yummyUrl } from './yummy';
 
 export const ANILIBRIA_ORIGIN = 'https://anilibria.top';
 
-export class CatalogError extends Error {
-  constructor(
-    readonly code: 'not_found' | 'unavailable',
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { CatalogError } from './errors';
 
 const url = z.string().url().nullish();
 const span = z.object({ start: z.number().nullish(), stop: z.number().nullish() }).nullish();
@@ -75,7 +79,13 @@ export function normalizeRelease(raw: unknown): Release {
 /** fresh — мимо кэша: ссылки на видео могли устареть (design D7). */
 export type Catalog = { get(alias: string, opts?: { fresh?: boolean }): Promise<Release> };
 
-type Options = { fetch?: typeof fetch; ttlMs?: number; timeoutMs?: number };
+type Options = {
+  fetch?: typeof fetch;
+  ttlMs?: number;
+  timeoutMs?: number;
+  /** адреса хоста — для проверки ссылок на видео (в тестах — подставной) */
+  resolve?: Resolve;
+};
 
 /** Откуда брать релиз: «yummy:<slug>» — YummyAnime, остальное — AniLibria. */
 function source(alias: string) {
@@ -94,11 +104,15 @@ export function createCatalog({
   fetch: doFetch = fetch,
   ttlMs = 10 * 60_000,
   timeoutMs = 10_000,
+  resolve,
 }: Options = {}): Catalog {
   const cache = new Map<string, { at: number; value: Release }>();
   const inflight = new Map<string, Promise<Release>>();
 
   async function load(alias: string): Promise<Release> {
+    if (isDirect(alias)) {
+      return probeDirect(alias.slice(DIRECT_PREFIX.length), { fetch: doFetch, resolve, timeoutMs });
+    }
     const src = source(alias);
     let res: Response;
     try {

@@ -69,7 +69,8 @@ export async function buildApp({
   cleanupEveryMs = 3600_000,
 }: Options) {
   // за Traefik: адрес клиента и https — из X-Forwarded-*
-  const app = Fastify({ logger, trustProxy: true });
+  // maxParamLength — алиас видео по ссылке в адресе /api/release/:alias бывает длинным
+  const app = Fastify({ logger, trustProxy: true, maxParamLength: 4096 });
   const { db } = database;
   const rooms = new Rooms(db, catalog, defaultRelease, (err, msg) => app.log.error({ err }, msg), roomOpts);
   app.decorate('rooms', rooms);

@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { isYummy, parseAlias, type TitleCard } from '@wtgt/shared';
+import { DIRECT_PREFIX, isDirect, isYummy, parseAlias, type TitleCard } from '@wtgt/shared';
 import { Icon } from '../icons';
 import { randomTitle, useLatest, useSearch } from '../titles';
 
@@ -36,8 +36,8 @@ export function PickerField({
       <input
         value={query}
         onChange={(e) => onQuery(e.target.value)}
-        placeholder="Найти аниме или вставить ссылку"
-        aria-label="Название аниме или ссылка на AniLibria или YummyAnime"
+        placeholder="Найти аниме или вставить ссылку на видео"
+        aria-label="Название аниме, ссылка на AniLibria, YummyAnime или прямая ссылка на видео"
         enterKeyHint="search"
         autoFocus={autoFocus}
       />
@@ -76,7 +76,8 @@ export function PickerResults({
             <span className="row-main">
               <span className="row-title">Открыть по ссылке</span>
               <span className="row-sub">
-                {isYummy(link) ? 'YummyAnime' : 'AniLibria'} · {link}
+                {isDirect(link) ? 'Видео по ссылке' : isYummy(link) ? 'YummyAnime' : 'AniLibria'} ·{' '}
+                {isDirect(link) ? link.slice(DIRECT_PREFIX.length) : link}
               </span>
             </span>
             {pending === link && <span className="spinner" />}
@@ -84,7 +85,9 @@ export function PickerResults({
         </li>
       </ul>
     ) : (
-      <div className="empty hint">Это не похоже на ссылку AniLibria или YummyAnime</div>
+      <div className="empty hint">
+        Нужна ссылка https: AniLibria, YummyAnime или прямая на видео (.mp4, .m3u8)
+      </div>
     );
   }
   if (query.trim().length < 2) return null;

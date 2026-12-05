@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { CatalogError } from '../src/catalog/anilibria';
+import { CatalogError, createCatalog } from '../src/catalog/anilibria';
 import { WS_CLOSE_NO_ROOM } from '../src/app';
 import {
   connect,
@@ -449,5 +449,34 @@ describe('ждём отстающих', () => {
     a.close();
     b.close();
     anon.close();
+  });
+});
+
+describe('видео по прямой ссылке в комнате', () => {
+  it('ссылка на .mp4 командой release — комната смотрит её; страница сайта — ошибка отправителю', async () => {
+    const link = 'https://cdn.example.com/Doctor_Who.S05E10.mp4';
+    const page = 'https://site.example.com/serialy/34640.html';
+    const catalog = createCatalog({
+      fetch: (async (input: URL | string) =>
+        String(input) === link
+          ? new Response('', { headers: { 'content-type': 'video/mp4' } })
+          : new Response('<html>', { headers: { 'content-type': 'text/html' } })) as typeof fetch,
+      resolve: async () => ['93.184.216.34'],
+    });
+    const { url, room, http } = await start(catalog, { defaultRelease: null });
+    const a = await connect(url(await room()));
+    await a.next(state('join'));
+    a.send({ type: 'release', input: page });
+    expect(await a.next((m) => m.type === 'error')).toMatchObject({
+      message: expect.stringContaining('страница сайта'),
+    });
+    a.send({ type: 'release', input: link });
+    expect(sessionOf(await a.next(state('release')))).toMatchObject({ alias: `url:${link}`, episodeId: '1' });
+    const res = await fetch(`${http}/api/release/${encodeURIComponent(`url:${link}`)}`);
+    expect(await res.json()).toMatchObject({
+      title: 'Doctor Who S05E10',
+      episodes: [{ stream: { kind: 'file' } }],
+    });
+    a.close();
   });
 });

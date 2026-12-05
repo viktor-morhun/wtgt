@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAlias } from '../src';
+import { DIRECT_URL_MAX, isDirect, parseAlias } from '../src';
 
 describe('parseAlias', () => {
   it.each([
@@ -20,11 +20,31 @@ describe('parseAlias', () => {
 
   it.each([
     '',
-    'https://example.com/release/foo.html',
+    // без https:// — не ссылка на видео (и не AniLibria)
+    'example.com/release/foo.html',
+    'http://cdn.example.com/video.mp4',
+    'https://user:pass@cdn.example.com/video.mp4',
+    'url:ftp://cdn.example.com/video.mp4',
     'https://anilibria.tv/',
     'привет мир',
     'a b',
     'https://yummyani.me/catalog',
     'yummy:',
   ])('мусор «%s» → null', (input) => expect(parseAlias(input)).toBeNull());
+});
+
+describe('видео по прямой ссылке', () => {
+  it('https-ссылка не AniLibria и не YummyAnime → url:<ссылка>, регистр пути сохраняется, #… отбрасывается', () => {
+    expect(parseAlias('  https://cdn.example.com/Doctor/S05E10.mp4?token=AbC#t=10 ')).toBe(
+      'url:https://cdn.example.com/Doctor/S05E10.mp4?token=AbC',
+    );
+    expect(parseAlias('url:https://cdn.example.com/master.m3u8')).toBe(
+      'url:https://cdn.example.com/master.m3u8',
+    );
+    expect(isDirect('url:https://x.y/z.mp4')).toBe(true);
+  });
+
+  it('слишком длинная ссылка — null', () => {
+    expect(parseAlias(`https://cdn.example.com/${'a'.repeat(DIRECT_URL_MAX)}.mp4`)).toBeNull();
+  });
 });

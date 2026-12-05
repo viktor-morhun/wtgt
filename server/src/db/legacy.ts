@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { isRoomCode, RATES } from '@wtgt/shared';
+import { DIRECT_URL_MAX, isRoomCode, RATES } from '@wtgt/shared';
 import type { Db } from './index';
 import { episodeProgress, rooms, viewerRooms, watchProgress } from './schema';
 
@@ -11,7 +11,10 @@ import { episodeProgress, rooms, viewerRooms, watchProgress } from './schema';
 const num = z.number().finite().min(0);
 const legacyRoom = z.object({
   code: z.string().refine(isRoomCode),
-  alias: z.string().min(1).max(120),
+  alias: z
+    .string()
+    .min(1)
+    .max(DIRECT_URL_MAX + 10),
   episodeId: z.string().min(1).max(100),
   position: num.max(24 * 3600),
   rate: z.number().refine((r) => (RATES as readonly number[]).includes(r)),
@@ -19,7 +22,10 @@ const legacyRoom = z.object({
   at: num,
 });
 const legacyTitle = z.object({
-  alias: z.string().min(1).max(120),
+  alias: z
+    .string()
+    .min(1)
+    .max(DIRECT_URL_MAX + 10),
   title: z.string().max(300),
   poster: z.string().max(1000).nullish(),
   episodeId: z.string().min(1).max(100),

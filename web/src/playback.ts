@@ -77,7 +77,10 @@ export function usePlayback({ video, media, session, episode, quality, joined, o
   staleRef.current = onStale;
 
   const q = episode ? pickQuality(episode, quality) : null;
-  const src = episode && q ? episode.hls[q]! : null;
+  // видео по прямой ссылке — его поток; иначе HLS AniLibria в выбранном качестве
+  const src = episode?.stream?.url ?? (episode && q ? episode.hls[q]! : null);
+  const isFile = episode?.stream?.kind === 'file';
+  const direct = !!episode?.stream;
 
   // загрузка потока; при смене качества продолжаем с той же позиции — её выставит сверка
   useEffect(() => {
@@ -92,10 +95,15 @@ export function usePlayback({ video, media, session, episode, quality, joined, o
         staleRef.current();
         return;
       }
-      setError('Не удалось загрузить видео');
+      setError(
+        direct
+          ? 'Видео по ссылке не загрузилось: ссылка устарела или сайт не даёт показывать его на других сайтах'
+          : 'Не удалось загрузить видео',
+      );
     };
 
-    if (Hls.isSupported()) {
+    // обычный файл (.mp4, .webm) браузер играет сам; HLS — через hls.js, где он нужен
+    if (!isFile && Hls.isSupported()) {
       const hls = new Hls({ maxBufferLength: 60, backBufferLength: 30 });
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
@@ -110,7 +118,7 @@ export function usePlayback({ video, media, session, episode, quality, joined, o
       hls.attachMedia(v);
       return () => hls.destroy();
     }
-    // Safari на iOS: нативный HLS
+    // файл или Safari на iOS (нативный HLS)
     v.src = src;
     v.addEventListener('error', fail);
     return () => {
@@ -118,7 +126,7 @@ export function usePlayback({ video, media, session, episode, quality, joined, o
       v.removeAttribute('src');
       v.load();
     };
-  }, [video, src, attempt]);
+  }, [video, src, isFile, direct, attempt]);
 
   // сверка с сессией
   useEffect(() => {
