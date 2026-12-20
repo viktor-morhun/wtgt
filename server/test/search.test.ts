@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createFinder, libriaCards, yummyCards } from '../src/catalog/search';
+import { yatvCards } from '../src/catalog/yummytv';
+
+const yatvHtml = readFileSync(new URL('./fixtures/yatv-search.html', import.meta.url), 'utf8');
 
 const libria = [
   {
@@ -64,7 +68,7 @@ describe('карточки тайтлов', () => {
     const finder = createFinder({ fetch });
     expect((await finder.search('Мстители')).map((c) => c.alias)).toEqual(['tokyo-revengers']);
     await finder.search('  мстители ');
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
     expect(await finder.search('a')).toEqual([]);
   });
 
@@ -148,5 +152,34 @@ describe('карточки тайтлов', () => {
     await expect(finder.search('наруто')).rejects.toThrow('Поиск не отвечает');
     ok = true;
     expect((await finder.search('наруто')).map((c) => c.alias)).toEqual(['yummy:naruto-tv-1']);
+  });
+});
+
+describe('поиск: YummyAnime.TV', () => {
+  it('карточки из быстрого поиска сайта: номер в алиасе, полный постер, год и тип', () => {
+    const cards = yatvCards(yatvHtml);
+    expect(cards).toHaveLength(10);
+    expect(cards[0]).toMatchObject({ title: 'Наруто', year: 2002, kind: 'ТВ', source: 'YummyAnime.TV' });
+    expect(cards[0]!.alias).toMatch(/^yatv:\d+$/);
+    expect(cards[0]!.poster).toMatch(/^https:\/\/yummyanime\.tv\/static\/posters\/[^/]+\.webp$/);
+    expect(cards.find((c) => c.title === 'Наруто: Последний фильм')!.kind).toBe('Фильм');
+    expect(yatvCards('<span class="notfound">По вашему запросу ничего не найдено.</span>')).toEqual([]);
+  });
+
+  it('третьим источником, POST с Referer; тайтлы, что уже есть выше, не повторяются', async () => {
+    let init: RequestInit | undefined;
+    const fetch = (async (url: string, i?: RequestInit) => {
+      if (url.includes('anilibria')) return new Response('[]');
+      if (url.includes('yani')) return new Response(JSON.stringify(yummy));
+      if (url.includes('yummyanime.tv')) return ((init = i), new Response(yatvHtml));
+      throw new Error(url);
+    }) as typeof globalThis.fetch;
+    const cards = await createFinder({ fetch }).search('наруто');
+    expect(init).toMatchObject({ method: 'POST', body: 'query=%D0%BD%D0%B0%D1%80%D1%83%D1%82%D0%BE' });
+    expect((init!.headers as Record<string, string>).referer).toBe('https://yummyanime.tv/');
+    expect(cards[0]!.alias).toBe('yummy:naruto-tv-1');
+    // «Наруто» 2002 уже есть на YummyAnime — с YummyAnime.TV его нет
+    expect(cards.filter((c) => c.title === 'Наруто')).toHaveLength(1);
+    expect(cards.filter((c) => c.source === 'YummyAnime.TV')).toHaveLength(9);
   });
 });

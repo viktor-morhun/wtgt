@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { YATV_PREFIX, type Dub, type Episode, type Release } from '@wtgt/shared';
+import { YATV_PREFIX, type Dub, type Episode, type Release, type TitleCard } from '@wtgt/shared';
 import { CatalogError } from './errors';
 
 /**
@@ -191,3 +191,52 @@ export async function loadYummyTv(alias: string, { fetch: doFetch, timeoutMs }: 
   if (!k.ok) throw new CatalogError('unavailable', 'Плеер Kodik не отвечает');
   return normalizeKodik(await k.text(), src, release);
 }
+
+/** Типы в выдаче сайта — к тем же словам, что у AniLibria и YummyAnime. */
+const KINDS: Record<string, string> = { сериалы: 'ТВ', сериал: 'ТВ', фильмы: 'Фильм', фильм: 'Фильм' };
+
+/**
+ * Быстрый поиск сайта (POST /engine/ajax/controller.php?mod=search, query=…, с Referer) — HTML со
+ * ссылками <a class="fast-search-result-item" href="/<номер>-<название>.html">: постер 40×60
+ * (без «40x60/» в пути — полный), <b>название</b>, «<год>, <тип>». Ничего не нашлось — <span class="notfound">.
+ */
+export function yatvCards(html: string): TitleCard[] {
+  const cards: TitleCard[] = [];
+  for (const [, tag, body] of html.matchAll(
+    /<a\b([^>]*class="[^"]*fast-search-result-item[^"]*"[^>]*)>([\s\S]*?)<\/a>/g,
+  )) {
+    const id = /^\/(\d+)-[^/]*\.html$/.exec(attrs(tag!).href ?? '')?.[1];
+    const title = decode(/<b>([^<]+)<\/b>/.exec(body!)?.[1] ?? '').trim();
+    if (!id || !title || cards.some((c) => c.alias === YATV_PREFIX + id)) continue;
+    const img = /<img\b[^>]*>/.exec(body!)?.[0];
+    const src = img ? attrs(img).src : undefined;
+    const [year, kind] = decode(/<\/b>\s*<div>([^<]*)<\/div>/.exec(body!)?.[1] ?? '')
+      .split(',')
+      .map((x) => x.trim());
+    const y = Number.parseInt(year ?? '', 10);
+    cards.push({
+      alias: YATV_PREFIX + id,
+      title,
+      poster: src ? new URL(src.replace(/\/\d+x\d+\//, '/'), YATV_ORIGIN).href : null,
+      year: y > 1900 ? y : null,
+      kind: kind ? (KINDS[kind.toLowerCase()] ?? kind) : null,
+      episodes: null,
+      source: 'YummyAnime.TV',
+    });
+  }
+  return cards;
+}
+
+/** Запрос быстрого поиска: без Referer сайт отвечает страницей 404. */
+export const yatvSearchRequest = (query: string): [string, RequestInit] => [
+  `${YATV_ORIGIN}/engine/ajax/controller.php?mod=search`,
+  {
+    method: 'POST',
+    headers: {
+      accept: 'text/html',
+      'content-type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      referer: `${YATV_ORIGIN}/`,
+    },
+    body: new URLSearchParams({ query }).toString(),
+  },
+];

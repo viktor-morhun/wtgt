@@ -54,7 +54,7 @@ export type TitleCard = {
   /** «ТВ», «Фильм», … */
   kind: string | null;
   episodes: number | null;
-  source: 'AniLibria' | 'YummyAnime';
+  source: 'AniLibria' | 'YummyAnime' | 'YummyAnime.TV';
   /** для баннера на главной */
   description?: string;
   genres?: string[];

@@ -7,8 +7,8 @@ import { randomTitle, useLatest, useSearch } from '../titles';
 export const cardMeta = (c: TitleCard) =>
   [c.year, c.kind, c.episodes ? `${c.episodes} эп.` : null].filter(Boolean).join(' · ');
 
-/** Источники в порядке приоритета: у AniLibria своё видео и наша панель, YummyAnime — то, чего там нет. */
-const SOURCES: TitleCard['source'][] = ['AniLibria', 'YummyAnime'];
+/** Источники в порядке приоритета: у AniLibria своё видео и наша панель, YummyAnime и YummyAnime.TV — то, чего там нет. */
+const SOURCES: TitleCard['source'][] = ['AniLibria', 'YummyAnime', 'YummyAnime.TV'];
 
 /** Похоже на ссылку или алиас с приставкой, а не на название. */
 const looksLikeLink = (s: string) => /[./:]/.test(s.trim());
@@ -37,7 +37,7 @@ export function PickerField({
         value={query}
         onChange={(e) => onQuery(e.target.value)}
         placeholder="Найти аниме или вставить ссылку на видео"
-        aria-label="Название аниме, ссылка на AniLibria, YummyAnime или прямая ссылка на видео"
+        aria-label="Название аниме, ссылка на AniLibria, YummyAnime, YummyAnime.TV или прямая ссылка на видео"
         enterKeyHint="search"
         autoFocus={autoFocus}
       />
@@ -50,7 +50,7 @@ export function PickerField({
   );
 }
 
-/** Поиск по запросу: ссылка → «открыть по ссылке», название → AniLibria, ниже — YummyAnime. */
+/** Поиск по запросу: ссылка → «открыть по ссылке», название → AniLibria, ниже — YummyAnime и YummyAnime.TV. */
 export function useTitleSearch(query: string) {
   const link = looksLikeLink(query) ? parseAlias(query) : null;
   const search = useSearch(looksLikeLink(query) ? '' : query);
@@ -105,7 +105,7 @@ export function PickerResults({
         const cards = search.cards!.filter((c) => c.source === source);
         return cards.length ? (
           <Fragment key={source}>
-            <h3 className="picker-head">{source === 'AniLibria' ? 'AniLibria' : 'ещё на YummyAnime'}</h3>
+            <h3 className="picker-head">{source === 'AniLibria' ? 'AniLibria' : `ещё на ${source}`}</h3>
             <TitleList cards={cards} onPick={onPick} pending={pending} />
           </Fragment>
         ) : null;
@@ -115,7 +115,7 @@ export function PickerResults({
 }
 
 /**
- * Поиск тайтла по названию в AniLibria и YummyAnime или по ссылке на релиз.
+ * Поиск тайтла по названию в AniLibria, YummyAnime и YummyAnime.TV или по ссылке на релиз.
  * Пока поле пустое, вместо результатов — children (в комнате — «новое»).
  */
 export function TitlePicker({

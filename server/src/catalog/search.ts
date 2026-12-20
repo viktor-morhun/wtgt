@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { YUMMY_PREFIX, type Genre, type HomeFeed, type Shelf, type TitleCard } from '@wtgt/shared';
 import { ANILIBRIA_ORIGIN, CatalogError } from './anilibria';
 import { YUMMY_API } from './yummy';
+import { yatvCards, yatvSearchRequest } from './yummytv';
 
 /** Поиск тайтлов и «новое» — для главной и выбора тайтла в комнате. */
 export type Finder = {
@@ -124,7 +125,7 @@ type Options = {
   partialTtlMs?: number;
 };
 
-/** Ответы обоих источников с кэшем в памяти; один источник лёг — отдаём второй. */
+/** Ответы источников с кэшем в памяти; один источник лёг — отдаём остальные. */
 export function createFinder({
   fetch: doFetch = fetch,
   ttlMs = 10 * 60_000,
@@ -141,6 +142,12 @@ export function createFinder({
     });
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
+  }
+
+  async function text(url: string, init: RequestInit): Promise<string> {
+    const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.text();
   }
 
   function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -174,24 +181,28 @@ export function createFinder({
       const q = query.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 100);
       if (q.length < 2) return Promise.resolve([]);
       return cached(`s:${q}`, async () => {
-        const [libria, yummy] = await Promise.allSettled([
+        const [libria, yummy, yatv] = await Promise.allSettled([
           json(`${ANILIBRIA_ORIGIN}/api/v1/app/search/releases?query=${encodeURIComponent(q)}`).then(
             libriaCards,
           ),
           json(`${YUMMY_API}/search?q=${encodeURIComponent(q)}&limit=${PER_SOURCE}`).then(yummyCards),
+          text(...yatvSearchRequest(q)).then(yatvCards),
         ]);
-        if (libria.status === 'rejected' && yummy.status === 'rejected') {
+        const all = [libria, yummy, yatv];
+        if (all.every((r) => r.status === 'rejected')) {
           throw new CatalogError('unavailable', 'Поиск не отвечает');
         }
-        const ok = (r: PromiseSettledResult<TitleCard[]>) =>
-          r.status === 'fulfilled' ? r.value.slice(0, PER_SOURCE) : [];
-        // AniLibria — первыми: у неё своё видео и наша панель управления;
-        // тайтлы, которые есть на AniLibria, из YummyAnime не показываем
-        // один источник не ответил — такой ответ ненадолго: следующий поиск спросит оба заново
-        if (libria.status === 'rejected' || yummy.status === 'rejected') forget(`s:${q}`, partialTtlMs);
-        const first = ok(libria);
-        const seen = new Set(first.map(sameTitle));
-        return [...first, ...ok(yummy).filter((c) => !seen.has(sameTitle(c)))];
+        // один источник не ответил — такой ответ ненадолго: следующий поиск спросит все заново
+        if (all.some((r) => r.status === 'rejected')) forget(`s:${q}`, partialTtlMs);
+        // по приоритету: у AniLibria своё видео и наша панель управления, дальше YummyAnime и
+        // YummyAnime.TV; тайтл, который уже есть выше (то же название и год), ниже не повторяем
+        const seen = new Set<string>();
+        return all.flatMap((r) =>
+          (r.status === 'fulfilled' ? r.value.slice(0, PER_SOURCE) : [])
+            .map((c) => [c, sameTitle(c)] as const)
+            .filter(([, key]) => !seen.has(key))
+            .map(([c, key]) => (seen.add(key), c)),
+        );
       });
     },
     async random() {
