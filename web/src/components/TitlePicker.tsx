@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { DIRECT_PREFIX, isDirect, isYummy, parseAlias, type TitleCard } from '@wtgt/shared';
+import { DIRECT_PREFIX, isDirect, isYummy, isYummyTv, parseAlias, type TitleCard } from '@wtgt/shared';
 import { Icon } from '../icons';
 import { randomTitle, useLatest, useSearch } from '../titles';
 
@@ -76,8 +76,14 @@ export function PickerResults({
             <span className="row-main">
               <span className="row-title">Открыть по ссылке</span>
               <span className="row-sub">
-                {isDirect(link) ? 'Видео по ссылке' : isYummy(link) ? 'YummyAnime' : 'AniLibria'} ·{' '}
-                {isDirect(link) ? link.slice(DIRECT_PREFIX.length) : link}
+                {isDirect(link)
+                  ? 'Видео по ссылке'
+                  : isYummyTv(link)
+                    ? 'YummyAnime.TV'
+                    : isYummy(link)
+                      ? 'YummyAnime'
+                      : 'AniLibria'}{' '}
+                · {isDirect(link) ? link.slice(DIRECT_PREFIX.length) : link}
               </span>
             </span>
             {pending === link && <span className="spinner" />}
@@ -86,7 +92,7 @@ export function PickerResults({
       </ul>
     ) : (
       <div className="empty hint">
-        Нужна ссылка https: AniLibria, YummyAnime или прямая на видео (.mp4, .m3u8)
+        Нужна ссылка https: AniLibria, YummyAnime, YummyAnime.TV или прямая на видео (.mp4, .m3u8)
       </div>
     );
   }

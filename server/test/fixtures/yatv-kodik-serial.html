@@ -1,0 +1,718 @@
+<!doctype html>
+<html>
+<head>
+  <title>Записки аптекаря [ТВ-3, часть 1]</title>
+  <link rel="shortcut icon" href="/assets/images/favicon.png" />
+  <link rel="stylesheet"  href="/assets/css/app.player.fdde01c2ebdd5cd677e6ba8f4748a8893666154f57417ecb3c18df03e374fb6a.css" />
+  <script>
+    var serialId = Number(78414);
+    var serialHash = "747775f23a951cb9c1d780f6ecff0dc0";
+    var urlParams = '{"d":"yummyanime.tv","d_sign":"50bd142a06606ec1f228e2b12dbdff418c6650c250d3213f8e483c11421b21b0:2612221053","pd":"kodikplayer.com","pd_sign":"c2b15cc50ca83debd8f76bda0c6355ac825d75dfcfabfdbe702f6dedf6ef3e32:2612221053","ref":"https%3A%2F%2Fyummyanime.tv%2F","ref_sign":"c5a471d17a485036f2f46ee2c33c9c96f626ef7bdd69f29c69da20029a73ac3a:2612221053","advert_debug":true,"min_age":18,"first_url":false}';
+    var playerDomain = "kodikplayer.com";
+    var autoResume = false;
+    var saveChosenEpisode = true;
+    var saveCurrentEpisode = false;
+    var translationEpisodeCount = true;
+    var fullscreenLockOrientation = false;
+    var assetHost = '';
+
+    var translationId = 609;
+    var translationTitle = "AniDUB";
+    var cdnCheckLink = "https://cloud.solodcdn.com/test/5eaeaed0de8af9fc0f5d0368b2b5a14c:2026121902/g";
+  </script>
+  <script type="text/javascript"  src="/assets/js/app.serial.863d7d50f4abd7d0a40d6bd133014c071463462047c6a54743d60e9ab832aa1b.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body class="serial  ">
+  <div class="main-box">
+    <style>
+  .resume-button { color: rgba(255, 255, 255, 0.75); }
+  .resume-button:hover { background-color: #171717; }
+  .resume-button { border-radius: 3px; }
+  .active-player .resume-button { border-radius: 3px; }
+
+
+  .resume-button {
+    background-color: rgba(23, 23, 23, 0.8);
+  }
+
+
+
+  .resume-info {
+    bottom: 50px;
+    padding: 5px 10px;
+    background-color: rgba(23, 23, 23, 0.9);
+    border-radius: 3px;
+  }
+
+  .resume-button:hover .resume-info { bottom: 40px; }
+
+  .resume-info::after {
+    position: absolute;
+    content: "";
+    width: 0;
+    height: 0;
+    display: block;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-top: 7px solid rgba(23, 23, 23, 0.9);
+    bottom: -7px;
+    left: calc(50% - 7px);
+  }
+
+</style>
+
+<style>
+  .serial-panel, .serial-panel select, .serial-panel .serial-next-button { color: #fff; }
+
+  .serial-panel .select-button, .serial-panel select,
+  .serial-seasons-box.mobile:hover select, .serial-series-box.mobile:hover select,
+  .serial-translations-box.mobile:hover select, .serial-seasons-box.mobile:hover .select-button,
+  .serial-series-box.mobile:hover .select-button, .serial-translations-box.mobile:hover .select-button,
+  .serial-panel .serial-next-button
+  { background-color: #171717; }
+  .serial-panel .select-button svg .fill { fill: #fff; }
+  .serial-seasons-box:hover select, .serial-series-box:hover select, .serial-seasons-box:hover .select-button,
+  .serial-series-box:hover .select-button, .serial-seasons-box.active select, .serial-series-box.active select,
+  .serial-seasons-box.active .select-button, .serial-series-box.active .select-button,
+  .serial-seasons-box .dropdown-content .item, .serial-series-box .dropdown-content .item,
+  .serial-seasons-box.mobile:active select, .serial-series-box.mobile:active select,
+  .serial-seasons-box.mobile:active .select-button, .serial-series-box.mobile:active .select-button,
+  .serial-translations-box:hover select, .serial-translations-box:hover .select-button,
+  .serial-translations-box.active select, .serial-translations-box.active .select-button,
+  .serial-translations-box .dropdown-content .item, .serial-translations-box.mobile:active select,
+  .serial-translations-box.mobile:active .select-button, .serial-panel .search-block,
+  .serial-panel .serial-next-button:hover
+  { background-color: #242424; }
+
+  .serial-panel .dropdown-content .item:hover { background-color: #303030; }
+  .mobile .dropdown-content .item:hover { background-color: #242424; }
+  .mobile .dropdown-content .item:active { background-color: #303030; }
+
+  .dropdown-content .item.selected { color: rgba(255, 255, 255, 0.5); }
+  .dropdown-content .item.selected:hover, .dropdown-content .item.selected:active { background-color: #242424; }
+
+  .serial-panel .dropdown-content::-webkit-scrollbar { background-color: #292929 }
+  .serial-panel .dropdown-content::-webkit-scrollbar-thumb { background-color: #424242 }
+  .serial-panel .dropdown-content::-webkit-scrollbar-thumb:hover { background-color: #969696 }
+
+  .serial-panel .serial-next-button svg .fill { fill: rgba(255, 255, 255, 0.4); }
+  .serial-panel .serial-next-button.disabled, .serial-panel .serial-next-button.disabled:hover {
+    background-color: #0f0f0f;
+    color: rgba(255, 255, 255, 0.4);
+  }
+
+  .select-button .subtitle-icon, .dropdown-content .subtitle-icon { background-color: #4a4a4a }
+
+  .dropdown { border-radius: 0 0 3px 3px; }
+  .serial-translations-box .select-button, .serial-translations-box select { border-radius: 3px; }
+  .serial-translations-box.active .select-button, .serial-translations-box.active select { border-radius: 3px 3px 0 0; }
+  .serial-next-button { border-radius: 0 3px 3px 0; }
+
+  .serial-panel div:first-child select, .serial-panel div:first-child .select-button, .serial-panel.hidden-seasons .serial-series-box select, .serial-panel.hidden-seasons .serial-series-box .select-button { border-radius: 3px 0 0 3px; }
+  .serial-panel .active:first-child select, .serial-panel .active:first-child .select-button, .serial-panel.hidden-seasons .active.serial-series-box select, .serial-panel.hidden-seasons .active.serial-series-box .select-button { border-radius: 3px 0 0 0; }
+
+  .active-player .serial-panel, .active-player .serial-panel select, .active-player .serial-panel .serial-next-button
+  { color: #fff; }
+
+  .active-player .serial-panel .select-button, .active-player .serial-panel select,
+  .active-player .serial-seasons-box.mobile:hover select, .active-player .serial-series-box.mobile:hover select,
+  .active-player .serial-translations-box.mobile:hover select, .active-player .serial-seasons-box.mobile:hover .select-button,
+  .active-player .serial-series-box.mobile:hover .select-button, .active-player .serial-translations-box.mobile:hover .select-button,
+  .active-player .serial-panel .serial-next-button
+  { background-color: #161616; }
+  .active-player .serial-panel .select-button svg .fill { fill: #fff; }
+  .active-player .serial-seasons-box:hover select, .active-player .serial-series-box:hover select,
+  .active-player .serial-seasons-box:hover .select-button, .active-player .serial-series-box:hover .select-button,
+  .active-player .serial-seasons-box.active select, .active-player .serial-series-box.active select,
+  .active-player .serial-seasons-box.active .select-button, .active-player .serial-series-box.active .select-button,
+  .active-player .serial-seasons-box .dropdown-content .item, .active-player .serial-series-box .dropdown-content .item,
+  .active-player .serial-seasons-box.mobile:active select, .active-player .serial-series-box.mobile:active select,
+  .active-player .serial-seasons-box.mobile:active .select-button, .active-player .serial-series-box.mobile:active .select-button,
+  .active-player .serial-translations-box:hover select, .active-player .serial-translations-box:hover .select-button,
+  .active-player .serial-translations-box.active select, .active-player .serial-translations-box.active .select-button,
+  .active-player .serial-translations-box .dropdown-content .item, .active-player .serial-translations-box.mobile:active select,
+  .active-player .serial-translations-box.mobile:active .select-button, .active-player .serial-panel .search-block,
+  .active-player .serial-panel .serial-next-button:hover
+  { background-color: #232323; }
+
+  .active-player .serial-panel .dropdown-content .item:hover { background-color: #2f2f2f; }
+  .active-player.mobile .dropdown-content .item:hover { background-color: #232323; }
+  .active-player.mobile .dropdown-content .item:active { background-color: #2f2f2f; }
+
+  .active-player .dropdown-content .item.selected { color: rgba(255, 255, 255, 0.5); }
+  .active-player .dropdown-content .item.selected:hover, .active-player .dropdown-content .item.selected:active { background-color: #232323; }
+
+  .active-player .serial-panel .dropdown-content::-webkit-scrollbar { background-color: #282828 }
+  .active-player .serial-panel .dropdown-content::-webkit-scrollbar-thumb { background-color: #414141 }
+  .active-player .serial-panel .dropdown-content::-webkit-scrollbar-thumb:hover { background-color: #959595 }
+
+  .active-player .serial-panel .serial-next-button svg .fill { fill: rgba(255, 255, 255, 0.4); }
+  .active-player .serial-panel .serial-next-button.disabled, .active-player .serial-panel .serial-next-button.disabled:hover {
+    background-color: #0e0e0e;
+    color: rgba(255, 255, 255, 0.4);
+  }
+
+  .active-player .select-button .subtitle-icon, .active-player .dropdown-content .subtitle-icon { background-color: #494949 }
+
+  .serial-panel div:first-child select, .serial-panel div:first-child .select-button, .serial-panel.hidden-seasons .serial-series-box select, .serial-panel.hidden-seasons .serial-series-box .select-button { border-radius: 3px 0 0 3px; }
+  .serial-panel .active:first-child select, .serial-panel .active:first-child .select-button, .serial-panel.hidden-seasons .active.serial-series-box select, .serial-panel.hidden-seasons .active.serial-series-box .select-button { border-radius: 3px 0 0 0; }
+
+
+  .active-player .dropdown { border-radius: 0 0 3px 3px; }
+  .active-player .serial-translations-box .select-button, .active-player .serial-translations-box select { border-radius: 3px; }
+  .active-player .serial-translations-box.active .select-button, .active-player .serial-translations-box.active select
+  { border-radius: 3px 3px 0 0; }
+
+  .active-player .serial-next-button { border-radius: 0 3px 3px 0; }
+
+  .active-player .serial-panel div:first-child select, .active-player .serial-panel div:first-child .select-button, .active-player .serial-panel.hidden-seasons .serial-series-box select, .active-player .serial-panel.hidden-seasons .serial-series-box .select-button { border-radius: 3px 0 0 3px; }
+  .active-player .serial-panel .active:first-child select, .active-player .serial-panel .active:first-child .select-button, .active-player .serial-panel.hidden-seasons .active.serial-series-box select, .active-player .serial-panel.hidden-seasons .active.serial-series-box .select-button { border-radius: 3px 0 0 0; }
+</style>
+
+    <!-- FI | XX -->
+
+<style>
+  .player_box { background-color: #000; }
+  .play_button { width: 40px; height: 40px; }
+  .play_button svg .fill { fill: #fefefe; }
+  .play_button svg .stroke { stroke: #fefefe; }
+  .play_button:hover svg .fill { fill: #ec44de; }
+  .play_button:hover svg .stroke { stroke: #ec44de; }
+
+
+    .play_loading svg .bg { fill: rgba(255, 255, 255, .25); }
+    .play_loading svg .animated { fill: #fff; }
+
+  .share_button .fill { fill: #fff; }
+  .share_button {
+    background-color: #171717;
+    border-radius: 3px;
+  }
+  .share_button:after, .share_button:hover { background-color: #242424; }
+  .share_button:after {
+    color: #fff;
+    border-radius: 3px;
+  }
+
+  .fp-controls, .fp-timeline-wrapper, .fp-play-icon, .fp-pause-icon, .fp-x-fullscreen { background-color: #161616; }
+  .fp-play-icon .fp-fill, .fp-pause-icon  .fp-fill, .fp-x-fullscreen .fp-fill,
+  .fp-quality svg, .fp-volume-icon svg .fp-fill, .fp-playback-settings .fp-fill, .fp-subtitles span svg, .fp-subtitles-dropdown .button svg,
+  .fp-subtitles-dropdown .settings-content svg .fill, .ps-dropdown .fp-fill, .fp-chromecast.fp-icon .fill, .fp-airplay.fp-icon .fill { fill: #fff }
+  .ps-dropdown .rangeslider__handle, .ps-dropdown .rangeslider__fill { background-color: #fff; }
+  .fp-progress, .fp-volumeslider em.fp-color, .fp-quality.hd span:before, .fp-subtitles.chosen::after, .fp-playback-settings.changed::before { background-color: #ec44de; }
+  .fp-play-icon:hover, .fp-pause-icon:hover { background-color: #ec44de; }
+  .fp-timeline { background-color: #282828; }
+  .fp-x-buffer { background-color: #626262; }
+  .fp-volumeslider em { background-color: rgba(236, 68, 222, 0.4); }
+  .fp-elapsed, .fp-duration, .fp-quality, .fp-quality.hd span:before, .fp-subtitles { color: #fff; }
+  .not-mobile .fp-x-fullscreen:hover, .mobile .fp-x-fullscreen:active, .fp-quality-dropdown div, .fp-subtitles-dropdown > div,
+  .active-quality-dropdown .fp-quality, .active-subtitles-dropdown .fp-subtitles, .fp-quality:hover, .fp-playback-settings:hover, .active-ps-dropdown .fp-playback-settings, .fp-quality-dropdown div.current:hover, .fp-subtitles:hover, .fp-subtitles-dropdown .items div.current:hover, .player-tooltip, .ps-dropdown, .ps-dropdown .option.current:hover { background-color: #232323; }
+  .fp-quality-dropdown div.blocked,  .fp-quality-dropdown div.blocked:hover { background-color: #0e0e0e; }
+  .fp-quality-dropdown div.current, .fp-quality-dropdown div.blocked, .fp-subtitles-dropdown .items div.current, .ps-dropdown .option.current { color: rgba(255, 255, 255, 0.5); }
+  .fp-quality-dropdown div:hover, .fp-subtitles-dropdown .items div:hover, .fp-subtitles-dropdown .settings-header:hover,
+  .fp-subtitles-dropdown .settings-header.shown, .ps-dropdown .options:hover, .ps-dropdown .option:hover, .ps-dropdown .slider-button .title:hover, .ps-dropdown .top-title .custom:hover { background-color: #2f2f2f; }
+  .fp-quality-dropdown div.hd:after { color: #ec44de; }
+  .fp-quality-dropdown, .fp-quality-dropdown div:first-child { border-radius: 3px 3px 0 0; }
+  .player-tooltip { color: rgba(255, 255, 255, 0.8); }
+  .ps-dropdown { color: rgba(255, 255, 255, 0.9); }
+  .ps-dropdown .top-title { border-color: rgba(255, 255, 255, 0.15); }
+  .ps-dropdown .rangeslider--horizontal { background-color: rgba(255, 255, 255, 0.15); }
+  .ps-dropdown, .ps-dropdown > div > div:first-child { border-radius: 3px 3px 0 0; }
+  .ps-dropdown .slider .info .value { border: 1px dashed rgba(255, 255, 255, 0.3); }
+  .ps-dropdown .slider .info .confirm { border: 1px solid rgba(255, 255, 255, 0.2); }
+  .ps-dropdown .slider .info .confirm:hover { background-color: rgba(255, 255, 255, 0.2); }
+
+  .ps-dropdown > div::-webkit-scrollbar { background-color: #282828 }
+  .ps-dropdown > div::-webkit-scrollbar-thumb { background-color: #414141 }
+  .ps-dropdown > div::-webkit-scrollbar-thumb:hover { background-color: #959595 }
+
+  .fp-subtitles-dropdown .subtitles-settings .header { border-bottom-color: #2f2f2f; }
+
+  .fp-share_button .fill { fill: #fff; }
+  .fp-share_button {
+    background-color: #161616;
+    border-radius: 3px;
+  }
+  .fp-share_button:after, .fp-share_button:hover { background-color: #232323; }
+  .fp-share_button:after {
+    color: #fff;
+    border-radius: 3px;
+  }
+
+  .fp-controls { border-radius: 3px 0 0 3px; }
+  .fp-x-fullscreen { border-radius: 0 3px 3px 0; }
+  .fp-play-icon, .fp-pause-icon { border-radius: 3px; }
+</style>
+
+
+
+<script src="/adsbygoogle.js"></script>
+
+<script>
+  
+  var advertDebug = true;
+  
+
+  var domain = "yummyanime.tv";
+  var d_sign = "50bd142a06606ec1f228e2b12dbdff418c6650c250d3213f8e483c11421b21b0:2612221053";
+  var pd = "kodikplayer.com";
+  var pd_sign = "c2b15cc50ca83debd8f76bda0c6355ac825d75dfcfabfdbe702f6dedf6ef3e32:2612221053";
+  var ref = "https://yummyanime.tv/";
+  var ref_sign = "c5a471d17a485036f2f46ee2c33c9c96f626ef7bdd69f29c69da20029a73ac3a:2612221053";
+  var user_ip = "62.78.251.184";
+  var advertScript = null;
+  var mediaGenre = "anime";
+  var translationId = 609;
+  var translationTitle = "AniDUB";
+  var country = "FI";
+
+  var customization = true;
+  var rate = false;
+
+  var share_button = "";
+
+  var share_copy_links = false;
+
+
+  var a_detect = false;
+  var adult = false;
+  var eng_color = "blue";
+  var auto_switch_episode = 0;
+  var fullscreenLockOrientation = false
+
+  var minAge = {
+    enabled: false,
+    age: 18
+  };
+</script>
+
+
+
+<script>
+    var playerLink = ["/assets/js/app.player.abed291a63d4f2a5592905082f598e7e63e7847b1d130772ebb1e04a09326c8d.js"];
+
+  playerSettings.block_c = { manifest: false, other: false };
+
+  playerSettings.p2p_trackers = ["wss://wt2.kodik.biz:8434"];
+  playerSettings.forceAdvertCount = true;
+  playerSettings.country = "FI";
+
+  var parsedStartFrom = {};
+  playerSettings.startfrom = parsedStartFrom.startfrom;
+  playerSettings.skip = parsedStartFrom.skipObject;
+
+  playerSettings.skipButton = parseSkipButton("01:02-02:33,22:15-24:00", "anime");
+
+
+  playerSettings.onlyAdvert = false;
+
+
+  var vInfo = {};
+  
+   vInfo.type = 'seria'; 
+   vInfo.hash = '7699806794cb0b97656e9ba2b384f6a0'; 
+   vInfo.id = '1673979'; 
+  
+  
+</script>
+
+
+<div class="preview-icons">
+
+</div>
+
+  <div class="resume-button"></div>
+
+<div class="player_box">
+  <div id='get_code_window'>
+    <input id="for-copy" />
+    <div class='close_get_code_window'>
+      <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 212.982 212.982' width='100%' height='100%'><path d='M131.8 106.5l76-76c7-7 7-18.3 0-25.3s-18.4-7-25.4 0l-76 76-75.8-76c-7-7-18.4-7-25.4 0s-7 18.4 0 25.4l76 76-76 75.8c-7 7-7 18.3 0 25.3s18.4 7 25.4 0l76-76 75.8 76c7 7 18.3 7 25.3 0s7-18.3 0-25.3l-76-76z' fill='#FFF' fill-rule='evenodd' clip-rule='evenodd'/></svg>
+    </div>
+    <div class='get_code_main'>
+      <div class='get_code_paddings'>
+        <table>
+          <tr>
+            <td></td>
+            <td class='get_code_heading' colspan="2">Получить доступ к базе</td>
+          </tr>
+          <tr>
+            <td></td>
+            <td class='get_code_info' colspan="2">Подключение к базе бесплатное. Если хотите получить доступ к нашей постоянно обновляющейся базе с множеством фильмов и сериалов, напишите письмо на <span>support@kodikres.com</span>, в котором укажите ваш сайт.</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="play_background">
+  <a class="play_button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 146.39 168.1" class="triangle"><path class="fill" d="M0 55a57.6 57.6 0 0149.68-28.57l-22.57-13A74.21 74.21 0 000 29.07zM107.4 84.05a57.42 57.42 0 01-7.68 28.73l22.57-13a73.72 73.72 0 000-31.39l-22.57-13a57.4 57.4 0 017.68 28.66zM49.68 141.67A57.6 57.6 0 010 113.06v26a74.21 74.21 0 0027.11 15.64z"/><path class="fill" d="M91.72 50.7L57.6 31a54.42 54.42 0 00-7.82-.57A53.69 53.69 0 000 64.15V104a53.69 53.69 0 0049.78 33.72 53 53 0 007.82-.58l34.12-19.7a53.44 53.44 0 000-66.69zM144.85 81.38L126.87 71a77.27 77.27 0 010 26.1l18-10.38a3.08 3.08 0 00-.02-5.34zM0 144.36V165a3.09 3.09 0 004.63 2.67l17.88-10.33A78 78 0 010 144.36zM22.51 10.74L4.63.42A3.08 3.08 0 000 3.09v20.64a78.19 78.19 0 0122.51-12.99z"/></svg></a>
+</div>
+
+<script>
+  $(function () {
+    if (!isIframe() && location.hostname !== "localhost" && location.hostname !== "bs-local.com") {
+      $(".player_box, .share_button, .play_background, .serial-panel, .movie-panel").hide();
+      $("body").append('<div style="height: 100%;" class="promo-error"><table><tr><td><div class="promo-error-box"><div class="message">Извините, но данной страницы не существует</div></div></td></tr></table></div>');
+    }
+  });
+
+      var backgroundImage = new BackgroundImage("https://storage.kodikres.com/background-images/62-10490.png");
+
+</script>
+<p></p>
+    
+
+
+    <div class="serial-panel hidden-seasons" >
+      <div class="serial-seasons-box">
+        <select>
+            <option
+              value="3"
+              data-serial-id="78414"
+              data-serial-hash="747775f23a951cb9c1d780f6ecff0dc0"
+              data-title="3 сезон"
+                selected="selected"
+              data-other-translation="false"
+                data-translation-title="AniDUB"
+            >3 сезон</option>
+        </select>
+      </div>
+
+      <div class="serial-series-box">
+        <select>
+            <option
+              value="1"
+              data-id="1673979"
+              data-hash="7699806794cb0b97656e9ba2b384f6a0"
+              data-title="1 серия"
+                selected="selected"
+              data-other-translation="false"
+            >1 серия</option>
+            <option
+              value="2"
+              data-id="1676474"
+              data-hash="fd5f2fd368e8d05ececdabd444dd2808"
+              data-title="2 серия"
+              data-other-translation="false"
+            >2 серия</option>
+            <option
+              value="3"
+              data-id="1679352"
+              data-hash="adf3303ef0cd9818423d67cd62d83f77"
+              data-title="3 серия"
+              data-other-translation="false"
+            >3 серия</option>
+            <option
+              value="4"
+              data-id="1682272"
+              data-hash="1e775ee34293d43c67c3d55e85233961"
+              data-title="4 серия"
+              data-other-translation="false"
+            >4 серия</option>
+            <option
+              value="5"
+              data-id="1685576"
+              data-hash="a2db702784dd1c3346901352d88bb7d4"
+              data-title="5 серия"
+              data-other-translation="false"
+            >5 серия</option>
+            <option
+              value="6"
+              data-id="1688797"
+              data-hash="745be33df60e7529df8aa7f46f82c877"
+              data-title="6 серия"
+              data-other-translation="false"
+            >6 серия</option>
+            <option
+              value="7"
+              data-id="1691577"
+              data-hash="7f578fa40f0de884f76ddff0bfd5440b"
+              data-title="7 серия"
+              data-other-translation="false"
+            >7 серия</option>
+            <option
+              value="8"
+              data-id="1694883"
+              data-hash="de702e5cc6fd3e07a1f30edb6cda8f5d"
+              data-title="8 серия"
+              data-other-translation="false"
+            >8 серия</option>
+            <option
+              value="9"
+              data-id="1698169"
+              data-hash="ab8a2bad1ae98b603c9b08727e14c26c"
+              data-title="9 серия"
+              data-other-translation="false"
+            >9 серия</option>
+            <option
+              value="10"
+              data-id="1701096"
+              data-hash="693a4d0e29d80c5cd7cde0bf3d30c058"
+              data-title="10 серия"
+              data-other-translation="false"
+            >10 серия</option>
+            <option
+              value="11"
+              data-id="1703342"
+              data-hash="c17645989e369a979cbd97dbad729771"
+              data-title="11 серия"
+              data-other-translation="false"
+            >11 серия</option>
+            <option
+              value="12"
+              data-id="1705969"
+              data-hash="65c1aad6870aa0586cc826e3f81106d2"
+              data-title="12 серия"
+              data-other-translation="false"
+            >12 серия</option>
+        </select>
+      </div>
+
+      <div class="series-options">
+          <div class="season-3">
+              <option
+                value="1"
+                data-id="1673979"
+                data-hash="7699806794cb0b97656e9ba2b384f6a0"
+                data-title="1 серия"
+                data-other-translation="false"
+              >1 серия</option>
+              <option
+                value="2"
+                data-id="1676474"
+                data-hash="fd5f2fd368e8d05ececdabd444dd2808"
+                data-title="2 серия"
+                data-other-translation="false"
+              >2 серия</option>
+              <option
+                value="3"
+                data-id="1679352"
+                data-hash="adf3303ef0cd9818423d67cd62d83f77"
+                data-title="3 серия"
+                data-other-translation="false"
+              >3 серия</option>
+              <option
+                value="4"
+                data-id="1682272"
+                data-hash="1e775ee34293d43c67c3d55e85233961"
+                data-title="4 серия"
+                data-other-translation="false"
+              >4 серия</option>
+              <option
+                value="5"
+                data-id="1685576"
+                data-hash="a2db702784dd1c3346901352d88bb7d4"
+                data-title="5 серия"
+                data-other-translation="false"
+              >5 серия</option>
+              <option
+                value="6"
+                data-id="1688797"
+                data-hash="745be33df60e7529df8aa7f46f82c877"
+                data-title="6 серия"
+                data-other-translation="false"
+              >6 серия</option>
+              <option
+                value="7"
+                data-id="1691577"
+                data-hash="7f578fa40f0de884f76ddff0bfd5440b"
+                data-title="7 серия"
+                data-other-translation="false"
+              >7 серия</option>
+              <option
+                value="8"
+                data-id="1694883"
+                data-hash="de702e5cc6fd3e07a1f30edb6cda8f5d"
+                data-title="8 серия"
+                data-other-translation="false"
+              >8 серия</option>
+              <option
+                value="9"
+                data-id="1698169"
+                data-hash="ab8a2bad1ae98b603c9b08727e14c26c"
+                data-title="9 серия"
+                data-other-translation="false"
+              >9 серия</option>
+              <option
+                value="10"
+                data-id="1701096"
+                data-hash="693a4d0e29d80c5cd7cde0bf3d30c058"
+                data-title="10 серия"
+                data-other-translation="false"
+              >10 серия</option>
+              <option
+                value="11"
+                data-id="1703342"
+                data-hash="c17645989e369a979cbd97dbad729771"
+                data-title="11 серия"
+                data-other-translation="false"
+              >11 серия</option>
+              <option
+                value="12"
+                data-id="1705969"
+                data-hash="65c1aad6870aa0586cc826e3f81106d2"
+                data-title="12 серия"
+                  selected="selected"
+                data-other-translation="false"
+              >12 серия</option>
+          </div>
+      </div>
+
+      <div class="serial-next-button disabled">Дальше <svg xmlns="http://www.w3.org/2000/svg" id="Chevron_right" viewBox="0 0 20 20"><path class="fill" d="M9.2 4.5l4.5 4.7c.2.2.3.5.3.8s0 .6-.3.8l-4.5 4.7c-.5.4-1.2.4-1.7 0-.4-.5-.4-1 0-1.6l3.8-4-3.8-4c-.4-.4-.4-1 0-1.5.5-.4 1.2-.4 1.7 0z"/><script id="wappalyzerEnvDetection"/></svg></div>
+
+        <div class="serial-translations-box">
+          <select>
+              <option
+                value="609"
+                data-id="609"
+                data-translation-type="voice"
+                data-media-id="78414"
+                data-media-hash="747775f23a951cb9c1d780f6ecff0dc0"
+                data-media-type="serial"
+                data-title="AniDUB"
+                data-episode-count="12"
+                  selected="selected"
+              >AniDUB (12 эп.)</option>
+              <option
+                value="825"
+                data-id="825"
+                data-translation-type="voice"
+                data-media-id="78397"
+                data-media-hash="1e2be7fc5a2667548eff420aa3a467c5"
+                data-media-type="serial"
+                data-title="AniMaunt"
+                data-episode-count="12"
+              >AniMaunt (12 эп.)</option>
+              <option
+                value="3759"
+                data-id="3759"
+                data-translation-type="voice"
+                data-media-id="78389"
+                data-media-hash="4cd001890c9d15f2e794525778b6dd8e"
+                data-media-type="serial"
+                data-title="AniStar &amp; DEEP"
+                data-episode-count="12"
+              >AniStar & DEEP (12 эп.)</option>
+              <option
+                value="923"
+                data-id="923"
+                data-translation-type="voice"
+                data-media-id="78392"
+                data-media-hash="93f2a21f3d9ee9b7a4705d565aa16f85"
+                data-media-type="serial"
+                data-title="AnimeVost"
+                data-episode-count="12"
+              >AnimeVost (12 эп.)</option>
+              <option
+                value="1099"
+                data-id="1099"
+                data-translation-type="voice"
+                data-media-id="79096"
+                data-media-hash="acb2b901adbe3484ffe5a22e830be9bb"
+                data-media-type="serial"
+                data-title="Anything Group"
+                data-episode-count="12"
+              >Anything Group (12 эп.)</option>
+              <option
+                value="1978"
+                data-id="1978"
+                data-translation-type="voice"
+                data-media-id="78403"
+                data-media-hash="1eaa51e397b170ceef270cde2090ba96"
+                data-media-type="serial"
+                data-title="Dream Cast"
+                data-episode-count="12"
+              >Dream Cast (12 эп.)</option>
+              <option
+                value="2023"
+                data-id="2023"
+                data-translation-type="voice"
+                data-media-id="78387"
+                data-media-hash="bc289b36000b10a0bdc5d779d510f5e7"
+                data-media-type="serial"
+                data-title="РуАниме / DEEP"
+                data-episode-count="12"
+              >РуАниме / DEEP (12 эп.)</option>
+              <option
+                value="1291"
+                data-id="1291"
+                data-translation-type="subtitles"
+                data-media-id="78386"
+                data-media-hash="85f4d18a111da5e4e609c1d67d6a8e9c"
+                data-media-type="serial"
+                data-title="Crunchyroll.Subtitles"
+                data-episode-count="12"
+              >Crunchyroll.Subtitles (12 эп.)</option>
+              <option
+                value="610"
+                data-id="610"
+                data-translation-type="voice"
+                data-media-id="78388"
+                data-media-hash="84e01aab42c1bcd72a2e2a249483bc8a"
+                data-media-type="serial"
+                data-title="AniLibria.TV"
+                data-episode-count="11"
+              >AniLibria.TV (11 эп.)</option>
+              <option
+                value="2835"
+                data-id="2835"
+                data-translation-type="voice"
+                data-media-id="78658"
+                data-media-hash="8bfe76b5c49b564d7baff6ae6f20f1c7"
+                data-media-type="serial"
+                data-title="Silver AniAge"
+                data-episode-count="10"
+              >Silver AniAge (10 эп.)</option>
+              <option
+                value="2570"
+                data-id="2570"
+                data-translation-type="voice"
+                data-media-id="78578"
+                data-media-hash="894e3e37f0dfab486f1d07067fcc1504"
+                data-media-type="serial"
+                data-title="Оканэ"
+                data-episode-count="10"
+              >Оканэ (10 эп.)</option>
+              <option
+                value="4166"
+                data-id="4166"
+                data-translation-type="voice"
+                data-media-id="78788"
+                data-media-hash="c13ca1289e610e4847121e38b5b5795e"
+                data-media-type="serial"
+                data-title="Логово Любви"
+                data-episode-count="9"
+              >Логово Любви (9 эп.)</option>
+          </select>
+        </div>
+    </div>
+
+      <div class="resume-button"></div>
+
+    <script>
+  var yaParams = {};
+
+  if (typeof isIframe === "function") yaParams.iframe = isIframe();
+  
+  yaParams.a = true;
+  yaParams.adult = false;
+  yaParams.double_a = true;
+  yaParams.partnership = true;
+  yaParams.share_link = false;
+  yaParams.c_a = "on";
+  yaParams.c_a_bool = true;
+  yaParams.b_a = "on";
+  yaParams.b_a_bool = true;
+  yaParams.y_a = "on";
+  yaParams.y_a_bool = true;
+  yaParams.domain = "yummyanime.tv";
+</script>
+
+<!-- Yandex.Metrika counter --> <script type="text/javascript" > (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)}; m[i].l=1*new Date();k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)}) (window, document, "script", "https://cdn.jsdelivr.net/npm/yandex-metrica-watch/tag.js", "ym"); ym(58424476, "init", { clickmap:true, trackLinks:true, accurateTrackBounce:true, params:yaParams }); </script> <noscript><div><img src="https://mc.yandex.ru/watch/58424476" style="position:absolute; left:-9999px;" alt="" /></div></noscript> <!-- /Yandex.Metrika counter -->
+
+  </div>
+</body>
+</html>

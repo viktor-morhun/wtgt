@@ -16,6 +16,10 @@ describe('parseAlias', () => {
     ['yummyani.me/catalog/item/magicheskaya-bitva?tab=video', 'yummy:magicheskaya-bitva'],
     ['https://ru.yummyani.me/catalog/item/magicheskaya-bitva/', 'yummy:magicheskaya-bitva'],
     ['yummy:magicheskaya-bitva', 'yummy:magicheskaya-bitva'],
+    ['https://yummyanime.tv/8522-monolog-farmacevta-3-sezon-n2.html', 'yatv:8522'],
+    ['yummyanime.tv/86-tvoe-imja-l1.html#comments', 'yatv:86'],
+    ['https://www.yummyanime.tv/index.php?newsid=480', 'yatv:480'],
+    ['YATV:8522', 'yatv:8522'],
   ])('%s → %s', (input, alias) => expect(parseAlias(input)).toBe(alias));
 
   it.each([
@@ -30,6 +34,10 @@ describe('parseAlias', () => {
     'a b',
     'https://yummyani.me/catalog',
     'yummy:',
+    'https://yummyanime.tv/index-7',
+    'https://yummyanime.tv/',
+    'yatv:abc',
+    'yatv:0',
   ])('мусор «%s» → null', (input) => expect(parseAlias(input)).toBeNull());
 });
 

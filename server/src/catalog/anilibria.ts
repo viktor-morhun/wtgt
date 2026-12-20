@@ -3,6 +3,7 @@ import {
   DIRECT_PREFIX,
   isDirect,
   isYummy,
+  isYummyTv,
   QUALITIES,
   YUMMY_PREFIX,
   type Episode,
@@ -12,6 +13,7 @@ import {
 import { probeDirect, type Resolve } from './direct';
 import { CatalogError } from './errors';
 import { normalizeYummy, yummyUrl } from './yummy';
+import { loadYummyTv } from './yummytv';
 
 export const ANILIBRIA_ORIGIN = 'https://anilibria.top';
 
@@ -113,6 +115,7 @@ export function createCatalog({
     if (isDirect(alias)) {
       return probeDirect(alias.slice(DIRECT_PREFIX.length), { fetch: doFetch, resolve, timeoutMs });
     }
+    if (isYummyTv(alias)) return loadYummyTv(alias, { fetch: doFetch, timeoutMs });
     const src = source(alias);
     let res: Response;
     try {

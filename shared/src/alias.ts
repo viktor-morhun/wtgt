@@ -5,6 +5,12 @@ export const YUMMY_PREFIX = 'yummy:';
 
 export const isYummy = (alias: string): boolean => alias.startsWith(YUMMY_PREFIX);
 
+/** Тайтлы yummyanime.tv (другой сайт, не yummyani.me): «yatv:<номер новости>». */
+export const YATV_PREFIX = 'yatv:';
+const YATV_ID = /^[1-9][0-9]{0,8}$/;
+
+export const isYummyTv = (alias: string): boolean => alias.startsWith(YATV_PREFIX);
+
 /** Видео по прямой ссылке (.mp4, .m3u8): «url:https://…». */
 export const DIRECT_PREFIX = 'url:';
 /** Длина ссылки на видео — с запасом на подписанные ссылки CDN. */
@@ -29,6 +35,7 @@ function directAlias(raw: string): string | null {
  * Алиас релиза из ссылки или голого алиаса:
  * AniLibria — anilibria.tv/release/<a>.html, aniliberty.top/anime/releases/release/<a>[/episodes], anilibria.top/…;
  * YummyAnime — yummyani.me/catalog/item/<a> (и old./ru.) → «yummy:<a>»;
+ * YummyAnime.TV — yummyanime.tv/<номер>-<название>.html → «yatv:<номер>»;
  * любая другая https-ссылка — видео по прямой ссылке → «url:<ссылка>» (что это видео, проверяет сервер).
  */
 export function parseAlias(input: string): string | null {
@@ -37,6 +44,7 @@ export function parseAlias(input: string): string | null {
   const text = raw.toLowerCase();
   if (ALIAS.test(text)) return text;
   if (isYummy(text)) return ALIAS.test(text.slice(YUMMY_PREFIX.length)) ? text : null;
+  if (isYummyTv(text)) return YATV_ID.test(text.slice(YATV_PREFIX.length)) ? text : null;
 
   let url: URL;
   try {
@@ -53,6 +61,10 @@ export function parseAlias(input: string): string | null {
   if (/(^|\.)(yummyani|yummy-anime|yani)\.[a-z]+$/.test(url.hostname)) {
     const slug = after('item');
     return slug && ALIAS.test(slug) ? YUMMY_PREFIX + slug : null;
+  }
+  if (/(^|\.)yummyanime\.tv$/.test(url.hostname)) {
+    const id = /^\/(\d+)-[^/]*\.html$/.exec(url.pathname)?.[1] ?? url.searchParams.get('newsid');
+    return id && YATV_ID.test(id) ? YATV_PREFIX + id : null;
   }
   // не AniLibria — ссылка на видео (регистр в пути важен, поэтому из исходной строки)
   if (!/(^|\.)(anilibria|aniliberty|anilib)\.[a-z]+$/.test(url.hostname)) {
