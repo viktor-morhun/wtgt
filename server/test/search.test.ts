@@ -145,7 +145,7 @@ describe('карточки тайтлов', () => {
   it('поиск: оба источника легли — ошибка, не кэшируется', async () => {
     let ok = false;
     const fetch = (async (url: string) =>
-      ok && url.includes('yani')
+      ok && url.includes('api.yani.tv')
         ? new Response(JSON.stringify(yummy))
         : new Response('down', { status: 502 })) as typeof globalThis.fetch;
     const finder = createFinder({ fetch });
@@ -170,7 +170,7 @@ describe('поиск: YummyAnime.TV', () => {
     let init: RequestInit | undefined;
     const fetch = (async (url: string, i?: RequestInit) => {
       if (url.includes('anilibria')) return new Response('[]');
-      if (url.includes('yani')) return new Response(JSON.stringify(yummy));
+      if (url.includes('api.yani.tv')) return new Response(JSON.stringify(yummy));
       if (url.includes('yummyanime.tv')) return ((init = i), new Response(yatvHtml));
       throw new Error(url);
     }) as typeof globalThis.fetch;
